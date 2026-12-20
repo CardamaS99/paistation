@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>PAIStation · Subir juegos</title>
+<style>
+@font-face { font-family: 'Archivo'; src: url(/fonts/archivo.woff2) format('woff2'); font-weight: 400 900; font-stretch: 62% 125%; }
+@font-face { font-family: 'Plex Mono'; src: url(/fonts/plex-mono-500.woff2) format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Plex Mono'; src: url(/fonts/plex-mono-600.woff2) format('woff2'); font-weight: 600; }
+:root { --bg: #0A0A0B; --bg-2: #141416; --fg: #F4F4F1; --line: #2A2A2C; --muted: #A3A39E; --accent: #3D6BFF; --ok: #3DDC84; --bad: #FF4D3D;
+  --mono: 'Plex Mono', ui-monospace, monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 'Archivo', system-ui, sans-serif; }
+header { display: flex; align-items: baseline; gap: 12px; padding: 18px 16px; border-bottom: 1px solid var(--line); }
+header b { font-size: 20px; font-weight: 800; font-stretch: 125%; }
+header span { font: 600 11px var(--mono); letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 60px; }
+h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.05; font-weight: 800; font-stretch: 125%; }
+h2 { margin: 36px 0 10px; font: 600 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+p { margin: 0 0 18px; color: var(--muted); }
+.pin { display: flex; gap: 10px; }
+.pin input { flex: 1; min-width: 0; height: 60px; font: 700 32px var(--mono); letter-spacing: .4em; text-align: center; background: var(--bg-2);
+  color: var(--fg); border: 1.5px solid var(--line); border-radius: 0; }
+button, .drop { font: inherit; color: inherit; }
+.btn { height: 60px; padding: 0 22px; border: 0; background: var(--fg); color: var(--bg); font-weight: 700; font-stretch: 125%; text-transform: uppercase; letter-spacing: .04em; }
+.err { color: var(--bad); margin-top: 12px; min-height: 1.4em; }
+.drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 180px; padding: 24px;
+  border: 2px dashed var(--line); text-align: center; cursor: pointer; }
+.drop.over { border-color: var(--accent); background: rgba(61, 107, 255, .08); }
+.drop b { font-size: 22px; font-weight: 800; font-stretch: 125%; }
+.drop small { font: 500 12px var(--mono); color: var(--muted); }
+.item { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.item .top { display: flex; justify-content: space-between; gap: 12px; }
+.item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .state { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); flex: none; }
+.bar { height: 6px; background: var(--line); margin: 8px 0 6px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.item.done .bar i { background: var(--ok); }
+.item.error .bar i { background: var(--bad); width: 100%; }
+.item .info { font: 500 12px var(--mono); color: var(--muted); }
+.item.error .info { color: var(--bad); }
+.chip { display: inline-block; padding: 2px 6px; margin-right: 8px; font: 700 10px var(--mono); letter-spacing: .08em; color: #fff; vertical-align: 2px; }
+.found { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.found img, .found .ph { flex: none; width: 60px; height: 82px; object-fit: contain; object-position: left center; }
+.found .ph { display: flex; align-items: center; justify-content: center; font: 700 12px var(--mono); color: #fff; }
+.found b { display: block; font: 800 17px/1.2 'Archivo', system-ui, sans-serif; font-stretch: 112%; color: var(--fg); }
+.found small { display: block; font: 500 12px var(--mono); color: var(--muted); margin-top: 3px; }
+.found .looking { color: var(--accent); }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+li > span:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; }
+li > span:last-child { display: flex; align-items: center; gap: 12px; font: 500 12px var(--mono); color: var(--muted); flex: none; }
+.cover-btn { height: 30px; padding: 0 10px; border: 1.5px solid var(--line); background: none; font: 600 11px var(--mono);
+  letter-spacing: .08em; text-transform: uppercase; color: var(--fg); cursor: pointer; }
+.cover-btn:hover { border-color: var(--muted); }
+.cover-btn.busy { color: var(--accent); border-color: var(--accent); }
+.cover-btn.bad { color: var(--bad); border-color: var(--bad); }
+.found .cover-btn { margin-top: 8px; }
+@media (max-width: 480px) { li .size { display: none; } }  /* on a phone the title needs the room */
+.mini { flex: none; width: 26px; height: 36px; object-fit: contain; }
+span.mini { display: inline-block; opacity: .5; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><b>PAIStation</b><span>Subir juegos</span></header>
+<main>
+  <section id="login" hidden>
+    <h1>Introduce el PIN</h1>
+    <p>Lo verás en la consola, en Ajustes › Subir juegos.</p>
+    <form class="pin" id="pinform"><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN"><button class="btn">Entrar</button></form>
+    <div class="err" id="pinerr"></div>
+  </section>
+  <section id="upload" hidden>
+    <h1>Añade juegos a la consola</h1>
+    <p id="formats"></p>
+    <label class="drop" id="drop"><input type="file" id="files" multiple hidden><b>Elige los juegos</b><span>o arrástralos aquí</span><small id="free"></small></label>
+    <div id="queue"></div>
+    <h2><span>En la consola</span><span id="count"></span></h2>
+    <p>¿Falta una carátula o no es la buena? Toca «Carátula» y elige una imagen (o hazle una foto a la caja).</p>
+    <ul id="games"></ul>
+    <input type="file" id="coverfile" accept="image/png,image/jpeg,image/webp" hidden>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+function bytes(n) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${nf.format(n)} ${u[i]}`; }
+const ext = (name) => (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+
+let pin = (location.hash.slice(1) || sessionStorage.getItem('pin') || '').replace(/\D/g, '');
+let info = null;
+let busy = false;
+const finished = new Map();  // upload job → its row in the queue, which then shows the game found
+const sysOf = (id) => info.systems.find((s) => s.id === id);
+const art = (url) => `${url}&pin=${pin}`;
+
+async function load() {
+  const r = await fetch('/api/info', { headers: { 'X-Pin': pin } }).catch(() => null);
+  if (!r || r.status === 403) {
+    $('login').hidden = false;
+    $('upload').hidden = true;
+    $('pinerr').textContent = r ? (pin ? 'PIN incorrecto' : '') : 'No se puede contactar con la consola';
+    return;
+  }
+  info = await r.json();
+  sessionStorage.setItem('pin', pin);
+  history.replaceState(null, '', '/');
+  $('login').hidden = true;
+  $('upload').hidden = false;
+  $('formats').textContent = `${info.systems.map((s) => `${s.short}: ${[...s.extensions, ...s.companions].join(' ')}`).join(' · ')} · también ${info.archives.join(' ')} con juegos dentro.`;
+  $('free').textContent = `${bytes(info.free)} libres en la consola`;
+  $('files').accept = [...new Set([...info.systems.flatMap((s) => [...s.extensions, ...s.companions]), ...info.archives])].join(',');
+  $('count').textContent = `${info.games.length}`;
+  $('games').innerHTML = info.games.map((g) => {
+    const s = sysOf(g.system);
+    const cover = g.art ? `<img class="mini" src="${art(g.art)}" alt="">` : `<span class="mini" style="background:${s.color}"></span>`;
+    return `<li><span>${cover}<span class="chip" style="background:${s.color}">${esc(s.short)}</span>${esc(g.title)}</span><span><span class="size">${bytes(g.size)}</span>${coverButton(g)}</span></li>`;
+  }).join('') || '<li><span>Todavía no hay juegos</span></li>';
+  for (const job of info.jobs) if (finished.has(job.id)) showFound(finished.get(job.id), job);
+}
+
+// The games an upload added, as the console recognised them. With a connection, the console looks
+// them up in the libretro database and downloads the cover; this fills in as it arrives.
+function showFound(row, job) {
+  const looking = job.lookup === 'running';
+  const note = (g) => {
+    if (looking) return '<small class="looking">Buscando nombre y carátula en libretro…</small>';
+    const name = g.known ? 'Nombre de la base de datos' : 'Nombre del archivo: no está en la base de datos';
+    const cover = g.art ? 'con carátula' : job.lookup === 'offline' ? 'sin Internet para buscar la carátula' : 'sin carátula en libretro';
+    return `<small>${name} · ${cover}</small>`;
+  };
+  row.querySelector('.info').innerHTML = job.games.map((g) => {
+    const s = sysOf(g.system);
+    const cover = g.art ? `<img src="${art(g.art)}" alt="">` : `<span class="ph" style="background:${s.color}">${esc(s.short)}</span>`;
+    return `<div class="found">${cover}<div><b>${esc(g.title)}</b><small>${esc(s.name)}${g.region ? ` · ${esc(g.region)}` : ''}</small>${note(g)}${looking ? '' : coverButton(g)}</div></div>`;
+  }).join('') || `En la consola: ${esc(job.added.join(', '))}`;
+}
+
+// A cover chosen by hand replaces the downloaded one (or fills the gap when libretro has none)
+const coverButton = (g) => `<button class="cover-btn" data-cover="${esc(g.id)}">Carátula</button>`;
+let coverFor = null;
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-cover]');
+  if (!btn) return;
+  coverFor = btn.dataset.cover;
+  $('coverfile').value = '';
+  $('coverfile').click();
+});
+
+$('coverfile').addEventListener('change', async () => {
+  const file = $('coverfile').files[0], id = coverFor;
+  if (!file || !id) return;
+  const buttons = [...document.querySelectorAll(`[data-cover="${CSS.escape(id)}"]`)];
+  const say = (text, cls) => buttons.forEach((b) => { b.textContent = text; b.className = `cover-btn ${cls}`; });
+  say('Subiendo…', 'busy');
+  const r = await fetch(`/api/cover?id=${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'X-Pin': pin }, body: file }).catch(() => null);
+  const res = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok) {
+    say(res.error || 'No se pudo subir', 'bad');
+    setTimeout(load, 4000);
+    return;
+  }
+  await load();
+});
+
+// Ask again every couple of seconds while the console is still looking up what was just uploaded
+async function follow() {
+  for (let i = 0; i < 45; i++) {
+    const pending = info.jobs.some((j) => finished.has(j.id) && j.lookup === 'running');
+    if (!pending) return;
+    await new Promise((r) => setTimeout(r, 2000));
+    await load();
+  }
+}
+
+// The console decides by the contents when two systems share an extension (.iso, .chd)
+function systemsOf(name) {
+  return info.systems.filter((s) => [...s.extensions, ...s.companions].includes(ext(name)));
+}
+
+function upload(file) {
+  const all = systemsOf(file.name), s = all.length === 1 ? all[0] : null;
+  const row = document.createElement('div');
+  row.className = 'item';
+  row.innerHTML = `<div class="top"><span class="name">${s ? `<span class="chip" style="background:${s.color}">${esc(s.short)}</span>` : ''}${esc(file.name)}</span><span class="state">En cola</span></div>
+    <div class="bar"><i></i></div><div class="info">${bytes(file.size)}</div>`;
+  $('queue').prepend(row);
+  const state = row.querySelector('.state'), bar = row.querySelector('.bar i'), text = row.querySelector('.info');
+  const fail = (msg) => { row.classList.add('error'); state.textContent = 'Error'; text.textContent = msg; };
+  if (!all.length && !info.archives.includes(ext(file.name))) { fail('Formato no admitido'); return Promise.resolve(); }
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    const t0 = performance.now();
+    xhr.open('PUT', `/api/upload?name=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader('X-Pin', pin);
+    state.textContent = 'Subiendo';
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const p = e.loaded / e.total, secs = (performance.now() - t0) / 1000, speed = e.loaded / Math.max(secs, 0.1);
+      bar.style.width = `${p * 100}%`;
+      const left = (e.total - e.loaded) / Math.max(speed, 1);
+      text.textContent = `${Math.round(p * 100)} % · ${bytes(speed)}/s · ${left > 90 ? `${Math.round(left / 60)} min` : `${Math.round(left)} s`} restantes`;
+      if (p >= 1) state.textContent = ext(file.name) === '.zip' || ext(file.name) === '.7z' ? 'Descomprimiendo' : 'Guardando';
+    };
+    xhr.onload = () => {
+      const res = (() => { try { return JSON.parse(xhr.responseText); } catch { return {}; } })();
+      if (xhr.status === 200) {
+        row.classList.add('done');
+        bar.style.width = '100%';
+        state.textContent = 'Añadido';
+        text.textContent = `En la biblioteca: ${res.added.join(', ')}`;
+        if (res.job) finished.set(res.job, row);
+      } else {
+        fail(res.error || `Error ${xhr.status}`);
+      }
+      resolve();
+    };
+    xhr.onerror = () => { fail('Se cortó la conexión con la consola'); resolve(); };
+    xhr.send(file);
+  });
+}
+
+async function uploadAll(files) {
+  busy = true;
+  for (const f of files) await upload(f);
+  busy = false;
+  await load();
+  follow();
+}
+
+$('pinform').addEventListener('submit', (e) => { e.preventDefault(); pin = $('pin').value.replace(/\D/g, ''); load(); });
+$('files').addEventListener('change', (e) => { uploadAll([...e.target.files]); e.target.value = ''; });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => uploadAll([...e.dataTransfer.files]));
+addEventListener('beforeunload', (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+load();
+</script>
+</body>
+</html>

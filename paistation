@@ -1,0 +1,140 @@
+#!/bin/bash
+# PAIStation launcher: the backend (server.py) plus Chromium in kiosk mode, and the setup steps.
+# Usage: paistation [orden]
+#   start                 backend if needed + browser at full screen (default; used at login)
+#   restart               restart both (after copying a new version)
+#   stop                  close both
+#   exit                  close only the browser, back to the desktop
+#   instalar              first-time setup for this user: game folders, menu entry and emulators
+#   emuladores [cuáles]   install or update the emulators (see setup/emuladores.sh)
+#   autoarranque si|no    open the console when this user logs in (the console's own mode)
+#   permisos              system permissions, once, with sudo (see setup/permisos.sh)
+set -u
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+SELF="$DIR/paistation"
+URL="http://127.0.0.1:${PAISTATION_PORT:-8777}/"
+PAGE="${PAISTATION_PAGE:-$URL}"  # e.g. PAISTATION_PAGE=http://127.0.0.1:8777/#ajustes=controls to open a screen directly
+
+# Started from SSH (as when deploying) there is no session environment: use the screen's own
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+  [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && export WAYLAND_DISPLAY=wayland-0
+  export DISPLAY=:0
+fi
+export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+
+find_browser() {
+  local b
+  for b in ${PAISTATION_BROWSER:-} chromium chromium-browser google-chrome-stable google-chrome; do
+    command -v "$b" && return 0
+  done
+  return 1
+}
+
+BROWSER="$(find_browser)"
+PROFILE="$HOME/.config/consola-kiosk"
+# Ubuntu's Chromium is a snap, which may only write inside its own folder
+case "$(readlink -f "$BROWSER" 2>/dev/null)" in
+  /snap/*|/usr/bin/snap) PROFILE="$HOME/snap/chromium/common/consola-kiosk" ;;
+  */chromium-browser) grep -qs snap "$BROWSER" && PROFILE="$HOME/snap/chromium/common/consola-kiosk" ;;
+esac
+
+stop_browser() {
+  pkill -f -- "--user-data-dir=$PROFILE" && sleep 1
+  pkill -9 -f -- "--user-data-dir=$PROFILE"
+  return 0
+}
+
+stop_server() {
+  # The [s] keeps pkill from matching this script's own command line
+  pkill -f -- "$DIR/[s]erver.py"
+  return 0
+}
+
+start_server() {
+  curl -s -o /dev/null "$URL" && return 0
+  stop_server
+  setsid python3 "$DIR/server.py" >> /tmp/paistation.log 2>&1 < /dev/null &
+  for _ in $(seq 50); do
+    curl -s -o /dev/null "$URL" && return 0
+    sleep 0.2
+  done
+  echo "the backend did not start, see /tmp/paistation.log" >&2
+}
+
+start_browser() {
+  if [ -z "$BROWSER" ]; then
+    echo "Chromium or Chrome is needed; the console is at $URL" >&2
+    return 1
+  fi
+  stop_browser
+  local ozone=x11
+  [ -n "${WAYLAND_DISPLAY:-}" ] && ozone=wayland
+  setsid "$BROWSER" \
+    --kiosk \
+    --ozone-platform="$ozone" \
+    --user-data-dir="$PROFILE" \
+    --lang=es \
+    --no-first-run \
+    --noerrdialogs \
+    --disable-infobars \
+    --disable-session-crashed-bubble \
+    --disable-features=Translate,TranslateUI \
+    --password-store=basic \
+    --disable-pinch \
+    --overscroll-history-navigation=0 \
+    --touch-events=enabled \
+    "$PAGE" > /tmp/consola-kiosk.log 2>&1 < /dev/null &
+}
+
+desktop_entry() {
+  cat <<EOF
+[Desktop Entry]
+Type=Application
+Name=PAIStation
+Comment=Interfaz de la consola portátil
+Exec=$SELF start
+Icon=applications-games
+Categories=Game;
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+}
+
+autostart() {
+  local file="$HOME/.config/autostart/paistation.desktop"
+  case "${1:-}" in
+    si|sí|on) mkdir -p "$(dirname "$file")" && desktop_entry > "$file" && echo "PAIStation se abrirá al iniciar sesión" ;;
+    no|off) rm -f "$file" && echo "PAIStation ya no se abre al iniciar sesión" ;;
+    *) echo "usage: $0 autoarranque si|no" >&2; return 1 ;;
+  esac
+}
+
+install_user() {
+  local folders
+  folders=$(python3 -c 'import json,sys; print(" ".join(s["folder"] for s in json.load(open(sys.argv[1]))["systems"]))' "$DIR/sistemas.json")
+  for f in $folders; do mkdir -p "$HOME/Juegos/$f"; done
+  mkdir -p "$HOME/Emuladores/bios"
+  # Menu entry, unless a package already installed one for everybody
+  if [ ! -e /usr/share/applications/paistation.desktop ]; then
+    mkdir -p "$HOME/.local/share/applications"
+    desktop_entry > "$HOME/.local/share/applications/paistation.desktop"
+  fi
+  bash "$DIR/setup/emuladores.sh" all || return 1
+  echo
+  echo "Listo. Juegos en ~/Juegos/<sistema>, BIOS de PS2 en ~/Emuladores/bios."
+  echo "Abre la consola con 'paistation' (o desde el menú de aplicaciones)."
+}
+
+case "${1:-start}" in
+  start) start_server; start_browser ;;
+  restart) stop_browser; stop_server; sleep 0.5; start_server; start_browser ;;
+  stop) stop_browser; stop_server ;;
+  exit) stop_browser ;;
+  instalar) install_user ;;
+  emuladores) shift; bash "$DIR/setup/emuladores.sh" "${@:-all}" ;;
+  autoarranque) autostart "${2:-}" ;;
+  permisos) exec bash "$DIR/setup/permisos.sh" ;;
+  *) sed -n '2,12s/^# \{0,1\}//p' "$SELF" >&2; exit 1 ;;
+esac
