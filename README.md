@@ -1,32 +1,32 @@
 # PAIStation
 
-Interfaz de una consola portátil de emulación hecha con una **Raspberry Pi 5**, una pantalla táctil y una batería Geekworm X1203. La interfaz muestra tus juegos con su carátula, se maneja con mando, con el dedo o con el teclado, y abre cada juego en su emulador, ya configurado para el mando. También funciona en un PC con Linux.
+The interface of a handheld emulation console built with a **Raspberry Pi 5**, a touch screen and a Geekworm X1203 battery board. It shows your games with their covers, is driven by gamepad, touch or keyboard, and opens each game in its emulator, already set up for the gamepad. It also runs on a Linux PC.
 
-![Biblioteca de PAIStation](docs/library.jpg)
+![PAIStation library](docs/library.jpg)
 
-- **Biblioteca:** reconoce cada juego por su número de serie o su checksum y, con Internet, descarga su nombre y su carátula de las bases de datos de [libretro](https://github.com/libretro). Se pueden marcar favoritos y ver los estados guardados de cada juego.
-- **Un solo mando para todo:** la consola escribe la configuración de cada emulador antes de abrir el juego. Con el botón especial **★** se guarda o carga el estado, se pausa o se sale (**★ + SELECT**). Todo se cambia desde Ajustes › Controles.
-- **Subir juegos desde el móvil o el PC** con una página web protegida con PIN (y un código QR). Acepta `.zip` y `.7z`.
-- **El móvil como mando:** hasta 4 móviles por Wi-Fi, para jugar a dobles.
-- **Ajustes de la consola:** Wi-Fi (también eduroam), SSH, brillo, batería y apagado, sin teclado ni ratón.
-- **En gallego, español o inglés:** Ajustes › Idioma cambia la interfaz, la página de subida y el mando del móvil.
+- **Library:** recognises each game by its serial number or checksum and, when online, downloads its name and cover from the [libretro](https://github.com/libretro) databases. Games can be marked as favorites, and each game's save states are listed.
+- **One gamepad for everything:** the console writes each emulator's configuration before opening the game. The special **★** button saves or loads a state, pauses or quits (**★ + SELECT**). Everything can be changed in Settings › Controls.
+- **Upload games from your phone or PC** through a PIN-protected web page (with a QR code). `.zip` and `.7z` files are accepted.
+- **Your phone as a gamepad:** up to 4 phones over Wi-Fi, for multiplayer.
+- **Console settings:** Wi-Fi (eduroam too), SSH, brightness, battery and power, with no keyboard or mouse.
+- **Galician, Spanish or English:** Settings › Language changes the interface, the upload page and the phone gamepad. Spanish is the default.
 
-## Sistemas
+## Systems
 
-| Sistema | Carpeta | Formatos | Raspberry Pi 5 | PC (x86_64) |
+| System | Folder | Formats | Raspberry Pi 5 | PC (x86_64) |
 |---|---|---|---|---|
 | PlayStation 2 | `PS2` | `.iso .chd .cso .zso` | ARMSX2 2.9 | PCSX2 2.8 |
-| PlayStation | `PS1` | `.cue` (con sus `.bin`) `.chd .pbp .m3u` | DuckStation | DuckStation |
-| GameCube | `GC` | `.rvz .iso .gcm .ciso .gcz` | Dolphin (paquete de Debian) | Dolphin (paquete o Flathub) |
-| Nintendo 64 | `N64` | `.z64 .n64 .v64` | mupen64plus + GLideN64, incluido en el `.deb` | mupen64plus + GLideN64, se compila al instalar |
+| PlayStation | `PS1` | `.cue` (with its `.bin` files) `.chd .pbp .m3u` | DuckStation | DuckStation |
+| GameCube | `GC` | `.rvz .iso .gcm .ciso .gcz` | Dolphin (Debian package) | Dolphin (package or Flathub) |
+| Nintendo 64 | `N64` | `.z64 .n64 .v64` | mupen64plus + GLideN64, included in the `.deb` | mupen64plus + GLideN64, built at install time |
 | Nintendo DS | `DS` | `.nds` | melonDS 1.1 | melonDS 1.1 |
-| Game Boy Advance, Color y clásica | `GBA` `GBC` `GB` | `.gba .gbc .gb` | mGBA | mGBA |
+| Game Boy Advance, Color and original | `GBA` `GBC` `GB` | `.gba .gbc .gb` | mGBA | mGBA |
 
-PAIStation no incluye juegos ni BIOS: usa copias de los tuyos.
+PAIStation includes no games or BIOS files: use copies of your own.
 
-## Instalar en una Raspberry Pi 5
+## Install on a Raspberry Pi 5
 
-Necesitas **Raspberry Pi OS 13 (trixie) de 64 bits con escritorio**. Descarga el paquete de la [última versión](https://github.com/CardamaS99/paistation/releases/latest) (aquí, la 0.7) e instálalo:
+You need **Raspberry Pi OS 13 (trixie), 64-bit, with desktop**. Download the package from the [latest release](https://github.com/CardamaS99/paistation/releases/latest) (0.7 here) and install it:
 
 ```bash
 wget https://github.com/CardamaS99/paistation/releases/download/v0.7/paistation_0.7_arm64.deb
@@ -36,23 +36,23 @@ paistation install
 paistation autostart on
 ```
 
-- `apt` instala la aplicación en `/opt/paistation` junto con lo que necesita: Chromium, mGBA, Dolphin y el emulador de N64 ya compilado para la Pi 5.
-- `sudo paistation setup-permissions` deja que la interfaz gestione el Wi-Fi y el SSH y cree mandos virtuales (los de los móviles).
-- `paistation install` crea las carpetas de juegos y descarga el resto de emuladores: ARMSX2, DuckStation y melonDS, unos 180 MB.
-- `paistation autostart on` abre la consola al iniciar sesión. Sin esta orden, PAIStation se abre desde el menú de aplicaciones o con `paistation`.
+- `apt` installs the app in `/opt/paistation` along with what it needs: Chromium, mGBA, Dolphin and the N64 emulator already built for the Pi 5.
+- `sudo paistation setup-permissions` lets the interface manage Wi-Fi and SSH and create virtual gamepads (the phones' ones).
+- `paistation install` creates the game folders and downloads the other emulators: ARMSX2, DuckStation and melonDS, about 180 MB.
+- `paistation autostart on` opens the console when you log in. Without it, open PAIStation from the applications menu or with `paistation`.
 
-Cierra la sesión y vuelve a entrar (o reinicia) para que los permisos de los mandos se apliquen.
+Log out and back in (or reboot) so the gamepad permissions apply.
 
-**Hardware.** Solo hace falta la Pi 5 y una pantalla. Con la [Touch Display 2](https://www.raspberrypi.com/products/touch-display-2/) se puede usar el dedo y salir de un juego manteniendo tres dedos 2 segundos. La [Geekworm X1203](https://wiki.geekworm.com/X1203) muestra la batería en pantalla. [CONTROLS.md](CONTROLS.md) describe qué debe enviar el mando de la consola: cualquier mando USB o Bluetooth también vale.
+**Hardware.** All you need is the Pi 5 and a screen. With the [Touch Display 2](https://www.raspberrypi.com/products/touch-display-2/) you can use your fingers, and holding three fingers for 2 seconds leaves a game. The [Geekworm X1203](https://wiki.geekworm.com/X1203) shows the battery level on screen. [CONTROLS.md](CONTROLS.md) describes what the console's own gamepad has to send; any USB or Bluetooth gamepad works too.
 
-## Instalar en otro sistema (PC con Ubuntu, Debian…)
+## Install on another system (PC with Ubuntu, Debian…)
 
-El instalador funciona en las distribuciones que usan `apt`, con procesador x86_64 (un PC normal) o ARM64:
-- Ubuntu 24.04 o posterior.
-- Debian 13 o posterior.
+The installer works on distributions that use `apt`, on x86_64 (a regular PC) or ARM64:
+- Ubuntu 24.04 or later.
+- Debian 13 or later.
 - Raspberry Pi OS.
 
-Necesitas una sesión de escritorio (Wayland o X11) y una tarjeta gráfica con OpenGL y Vulkan, como la de cualquier PC de los últimos años.
+You need a desktop session (Wayland or X11) and a graphics card with OpenGL and Vulkan, like any PC from recent years.
 
 ```bash
 sudo apt install git
@@ -61,99 +61,99 @@ cd ~/paistation
 ./install.sh
 ```
 
-`install.sh` hace lo mismo que el paquete de la Pi:
-1. Instala Python, Chromium y las bibliotecas que faltan.
-2. Configura los permisos (pide la contraseña de `sudo`).
-3. Crea el comando `paistation` en `~/.local/bin`.
-4. Descarga los emuladores. En un PC se usa PCSX2 en lugar de ARMSX2. Si la distribución no tiene Dolphin, como Ubuntu, se instala el de Flathub. El emulador de N64 se compila en unos minutos.
+`install.sh` does the same as the Pi package:
+1. Installs Python, Chromium and any missing libraries.
+2. Sets up the permissions (asks for your `sudo` password).
+3. Creates the `paistation` command in `~/.local/bin`.
+4. Downloads the emulators. A PC uses PCSX2 instead of ARMSX2. If the distribution has no Dolphin package, as on Ubuntu, Flathub's is installed. The N64 emulator is built in a few minutes.
 
-Con `./install.sh --autostart` la consola se abre además al iniciar sesión, útil si el PC va a funcionar como consola.
+With `./install.sh --autostart` the console also opens at login, handy if the PC will work as a console.
 
-Al terminar, cierra la sesión y vuelve a entrar. Después abre **PAIStation** desde el menú de aplicaciones o con `paistation`. Se abre a pantalla completa: para volver al escritorio, ve a Ajustes › Sistema › Salir al escritorio o pulsa Alt+F4.
+When it finishes, log out and back in. Then open **PAIStation** from the applications menu or with `paistation`. It opens full screen: to get back to the desktop, go to Settings › System › Exit to desktop or press Alt+F4.
 
-Para actualizar:
+To update:
 
 ```bash
 cd ~/paistation && git pull && paistation emulators && paistation restart
 ```
 
-**Otras distribuciones** (Fedora, Arch…): el instalador no las cubre, pero la aplicación es la misma. Necesitas:
-- Python 3 con `qrcode`, `py7zr` y `Pillow`.
-- Chromium o Chrome.
-- Cada emulador en su carpeta de `~/Emulators`, como explica [`setup/emulators.sh`](setup/emulators.sh). Los AppImage van descomprimidos, con `--appimage-extract`.
+**Other distributions** (Fedora, Arch…): the installer does not cover them, but the app is the same. You need:
+- Python 3 with `qrcode`, `py7zr` and `Pillow`.
+- Chromium or Chrome.
+- Each emulator in its folder under `~/Emulators`, as [`setup/emulators.sh`](setup/emulators.sh) explains. AppImages go unpacked, with `--appimage-extract`.
 
-## Juegos y BIOS
+## Games and BIOS
 
-- **Juegos:** en `~/Games/<carpeta>`, con las carpetas de la tabla. También se pueden subir desde Ajustes › Subir juegos: la consola muestra una dirección, un PIN y un QR para abrir la página en el móvil o el PC. Acepta los formatos de la tabla y `.zip` o `.7z` con juegos dentro: un `.cue` llega con sus `.bin`. Los `.iso` y `.chd` pueden ser de dos sistemas, así que la consola mira dentro para decidir.
-- **BIOS:** PS2 y PlayStation usan la carpeta `~/Emulators/bios`. Las de PS2 ocupan 4 MB. DuckStation arranca los juegos de PlayStation con la BIOS de PS2, que lleva dentro la de PS1, y elige la de la región del juego. El resto de sistemas no necesitan BIOS. Ajustes › Emuladores muestra qué BIOS se está usando.
-- **Nombres y carátulas:** la primera vez que hay juegos de un sistema y conexión, la consola descarga su base de datos de libretro (No-Intro y Redump). Con ella reconoce cada juego aunque el archivo tenga otro nombre (`Pokemon-Amarillo.gb` → «Pokemon - Edicion Amarilla») y descarga su carátula. Si no hay carátula, o no es la buena, el botón «Carátula» de la página de subida permite subir una imagen o hacer una foto a la caja con el móvil.
+- **Games:** in `~/Games/<folder>`, with the folders from the table. They can also be uploaded from Settings › Upload games: the console shows an address, a PIN and a QR code to open the page on a phone or PC. It accepts the formats in the table and `.zip` or `.7z` files with games inside: a `.cue` arrives with its `.bin` files. `.iso` and `.chd` files can belong to two systems, so the console looks inside to decide.
+- **BIOS:** PS2 and PlayStation use the `~/Emulators/bios` folder. PS2 BIOS files are 4 MB. DuckStation boots PlayStation games with the PS2 BIOS, which contains the PS1 one, and picks the one for the game's region. The other systems need no BIOS. Settings › Emulators shows which BIOS is in use.
+- **Names and covers:** the first time there are games for a system and a connection, the console downloads that system's libretro database (No-Intro and Redump). With it, it recognises each game whatever the file is called (`Pokemon-Amarillo.gb` → "Pokemon - Edicion Amarilla") and downloads its cover. If there is no cover, or it is the wrong one, the "Cover" button on the upload page lets you upload an image or take a photo of the box with your phone.
 
-## Uso
+## Usage
 
-| | Mando | Teclado |
+| | Gamepad | Keyboard |
 |---|---|---|
-| Moverse | cruceta o stick | flechas |
-| Jugar / aceptar | A | Intro |
-| Volver | B | Esc |
-| Ficha del juego | Y | `y` |
-| Favorito | X | `x` |
-| Cambiar de sistema | L1 / R1 | `q` / `e` |
-| Ajustes | START | `s` |
+| Move | D-pad or stick | arrows |
+| Play / accept | A | Enter |
+| Back | B | Esc |
+| Game details | Y | `y` |
+| Favorite | X | `x` |
+| Change system | L1 / R1 | `q` / `e` |
+| Settings | START | `s` |
 
-- **Durante el juego**, con el botón especial ★ (el botón central del mando):
-  - ★ + SELECT sale del juego.
-  - ★ + R1 guarda el estado y ★ + L1 lo carga.
-  - ★ + START abre el menú del emulador.
-  - Las combinaciones de cada sistema se cambian en Ajustes › Controles. En la pantalla táctil, mantener tres dedos 2 segundos también sale del juego.
-- **Mando remoto** (Ajustes › Mando remoto): el móvil, conectado a la misma Wi-Fi, abre la página con el QR y se convierte en un mando más.
-  - La primera vez pide el PIN y después se conecta solo.
-  - En iPhone, abre el QR en Safari y añade la página a la pantalla de inicio para quitar las barras.
-  - Hasta 4 móviles. Si uno se desconecta, su mando se mantiene un minuto.
-- **Acceso SSH** (Ajustes › Acceso SSH): activa el servidor SSH y muestra cómo conectarse, útil cuando la carcasa está cerrada.
+- **While playing**, with the special ★ button (the gamepad's centre button):
+  - ★ + SELECT quits the game.
+  - ★ + R1 saves the state and ★ + L1 loads it.
+  - ★ + START opens the emulator's menu.
+  - Each system's combinations can be changed in Settings › Controls. On the touch screen, holding three fingers for 2 seconds also quits the game.
+- **Remote gamepad** (Settings › Remote gamepad): a phone on the same Wi-Fi opens the page from the QR code and becomes one more gamepad.
+  - The first time it asks for the PIN; after that it connects by itself.
+  - On iPhone, open the QR code in Safari and add the page to the Home Screen to hide the bars.
+  - Up to 4 phones. If one drops, its gamepad is kept for a minute.
+- **SSH access** (Settings › SSH access): turns on the SSH server and shows how to connect, handy when the case is closed.
 
-Detalles del mando, de los perfiles de cada emulador y de las combinaciones en [CONTROLS.md](CONTROLS.md).
+Details about the gamepad, each emulator's profile and the combinations are in [CONTROLS.md](CONTROLS.md).
 
-## Cómo está hecho
+## How it is built
 
-| Archivo | Qué hace |
+| File | What it does |
 |---|---|
-| `server.py` | Servidor en `127.0.0.1:8777`, solo con la biblioteca estándar de Python. Busca y reconoce los juegos, abre y cierra los emuladores, escribe su configuración y traduce las combinaciones con ★ a los atajos de cada emulador. También gestiona la batería, el Wi-Fi, el SSH y los servidores de subida (puerto 8080) y del mando remoto (8081). |
-| `systems.json` | Sistemas y emuladores: carpeta, formatos, cómo se lanza cada emulador, los ajustes que la consola fija antes de cada partida (`preset`) y los que se cambian desde la interfaz. Para añadir un sistema solo se toca este archivo. Varios sistemas pueden compartir emulador (`"use"`), y `"arch"` cambia de emulador según el procesador (ARMSX2 en ARM, PCSX2 en PC). |
-| `web/` | La interfaz (HTML, CSS y JavaScript sin dependencias), la página de subida (`upload.html`) y el mando del móvil (`gamepad.html`). `i18n.js` y `i18n/` llevan los idiomas. |
-| `paistation` | El comando: abre la consola (servidor + Chromium a pantalla completa) y hace la instalación (`install`, `emulators`, `setup-permissions`, `autostart`). |
-| `setup/emulators.sh` | Instala los emuladores de cada procesador en `~/Emulators/<emulador>`, cada uno con un archivo `VERSION`. |
-| `setup/permissions.sh` | Permisos de sistema: Wi-Fi (polkit), activar y desactivar SSH (sudoers) y `/dev/uinput` para los mandos virtuales. |
-| `setup/virtual_gamepad.py` | Mando de prueba que envía lo mismo que enviará el mando de la consola. |
-| `install.sh` | Instalación desde el código, en cualquier distribución con `apt`. |
-| `packaging/build-deb.sh` | Genera el `.deb` para la Raspberry Pi 5. |
-| `tools/check_translations.py` | Comprueba que todos los textos tienen su traducción. |
-| `deploy.sh` | Desarrollo: copia el código a `~/paistation` en la Pi y reinicia la interfaz. |
+| `server.py` | Server on `127.0.0.1:8777`, Python standard library only. Finds and recognises the games, opens and closes the emulators, writes their configuration and turns ★ combinations into each emulator's shortcuts. It also handles the battery, Wi-Fi, SSH and the upload (port 8080) and remote gamepad (8081) servers. |
+| `systems.json` | Systems and emulators: folder, formats, how each emulator is launched, the settings the console fixes before every game (`preset`) and the ones that can be changed from the interface. Adding a system only means editing this file. Several systems can share an emulator (`"use"`), and `"arch"` switches emulator by processor (ARMSX2 on ARM, PCSX2 on PC). |
+| `web/` | The interface (HTML, CSS and dependency-free JavaScript), the upload page (`upload.html`) and the phone gamepad (`gamepad.html`). `i18n.js` and `i18n/` hold the languages. |
+| `paistation` | The command: opens the console (server + full-screen Chromium) and does the setup (`install`, `emulators`, `setup-permissions`, `autostart`). |
+| `setup/emulators.sh` | Installs each processor's emulators in `~/Emulators/<emulator>`, each with a `VERSION` file. |
+| `setup/permissions.sh` | System permissions: Wi-Fi (polkit), turning SSH on and off (sudoers) and `/dev/uinput` for the virtual gamepads. |
+| `setup/virtual_gamepad.py` | Test gamepad that sends the same as the console's own gamepad will. |
+| `install.sh` | Install from source, on any distribution with `apt`. |
+| `packaging/build-deb.sh` | Builds the `.deb` for the Raspberry Pi 5. |
+| `tools/check_translations.py` | Checks that every text has its translations. |
+| `deploy.sh` | Development: copies the code to `~/paistation` on the Pi and restarts the interface. |
 
-**Dónde guarda las cosas:**
-- **Datos de la interfaz** (estado, carátulas, bases de datos, idioma, logs de los emuladores): `~/.local/share/paistation`.
-- **Log del servidor:** `/tmp/paistation.log`.
-- **Emuladores:** `~/Emulators`, con su configuración en `~/Emulators/data` (PS2) o en las carpetas de siempre de cada uno (`~/.config/…`).
+**Where things are kept:**
+- **Interface data** (state, covers, databases, language, emulator logs): `~/.local/share/paistation`.
+- **Server log:** `/tmp/paistation.log`.
+- **Emulators:** `~/Emulators`, with their configuration in `~/Emulators/data` (PS2) or in each one's usual folders (`~/.config/…`).
 
-**Pantallas para desarrollo:** `http://127.0.0.1:8777/#game=<id>` y `#settings=<sección>` abren una pantalla directamente. Las secciones son `library`, `upload`, `emulators`, `controls`, `remote`, `display`, `language`, `power`, `wifi`, `ssh` y `system`.
+**Development screens:** `http://127.0.0.1:8777/#game=<id>` and `#settings=<section>` open a screen directly. The sections are `library`, `upload`, `emulators`, `controls`, `remote`, `display`, `language`, `power`, `wifi`, `ssh` and `system`.
 
-**Recuperación tras reiniciar:** si el servidor se reinicia con un juego abierto, al arrancar recupera el emulador que sigue en marcha, con las combinaciones de ★, la salida con tres dedos y el tiempo de juego.
+**Recovery after a restart:** if the server restarts with a game open, on start-up it takes back the emulator that is still running, with the ★ combinations, the three-finger exit and the play time.
 
-**Idiomas.** El código está en inglés: cada texto de la interfaz pasa por `t('…')` en las páginas y por `tr('…')` en `server.py`, y `web/i18n/gl.json` y `web/i18n/es.json` tienen su traducción (el inglés no necesita archivo). Al añadir o cambiar un texto, tradúcelo en los dos archivos y comprueba que no falta nada:
+**Languages.** The code is in English: every interface text goes through `t('…')` in the pages and `tr('…')` in `server.py`, and `web/i18n/gl.json` and `web/i18n/es.json` hold the translations (English needs no file). When you add or change a text, translate it in both files and check nothing is missing:
 
 ```bash
 python3 tools/check_translations.py
 ```
 
-Para añadir otro idioma: crea `web/i18n/<código>.json` y añade el código a `LANGS` en `web/i18n.js` y a `Language.CHOICES` en `server.py`.
+To add another language: create `web/i18n/<code>.json` and add the code to `LANGS` in `web/i18n.js` and to `Language.CHOICES` in `server.py`.
 
-**Generar el paquete de la Pi 5.** Hace falta la carpeta `~/Emulators/mupen64plus` de una Pi 5 en la que se haya compilado el emulador con `setup/emulators.sh`:
+**Building the Pi 5 package.** You need the `~/Emulators/mupen64plus` folder of a Pi 5 where the emulator was built with `setup/emulators.sh`:
 
 ```bash
-packaging/build-deb.sh path/to/mupen64plus     # deja dist/paistation_<versión>_arm64.deb
+packaging/build-deb.sh path/to/mupen64plus     # leaves dist/paistation_<version>_arm64.deb
 ```
 
-## Licencia
+## License
 
-- **PAIStation:** licencia [MIT](LICENSE).
-- **Tipografías** (`web/fonts`): Archivo e IBM Plex Mono, con licencia SIL Open Font License.
-- **Emuladores:** cada uno mantiene su propia licencia. El paquete de la Pi 5 incluye mupen64plus y GLideN64 compilados (GPL-2.0). Sus fuentes exactas se publican con cada versión y los commits están en `/opt/paistation/emulators/mupen64plus/SOURCES`.
+- **PAIStation:** [MIT](LICENSE) license.
+- **Fonts** (`web/fonts`): Archivo and IBM Plex Mono, under the SIL Open Font License.
+- **Emulators:** each keeps its own license. The Pi 5 package includes mupen64plus and GLideN64 builds (GPL-2.0). Their exact sources are published with each release, and the commits are listed in `/opt/paistation/emulators/mupen64plus/SOURCES`.
