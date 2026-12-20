@@ -1,13 +1,13 @@
 #!/bin/bash
 # One-time system setup for PAIStation, for the user who runs the console:
-#   sudo paistation permisos       (or: sudo bash setup/permisos.sh [user])
+#   sudo paistation setup-permissions       (or: sudo bash setup/permissions.sh [user])
 #   - polkit: the console UI may manage Wi-Fi, also when it was started over SSH
 #   - sudoers: the console UI may switch the SSH server on and off (and nothing else)
 #   - uinput: the input translator and the phones' gamepads may create virtual devices (users in 'input')
 set -euo pipefail
 USER_NAME="${1:-${SUDO_USER:-}}"
 if [ "$(id -u)" != 0 ] || [ -z "$USER_NAME" ] || [ "$USER_NAME" = root ]; then
-  echo "usage: sudo paistation permisos   (as the user who will run the console)" >&2
+  echo "usage: sudo paistation setup-permissions   (as the user who will run the console)" >&2
   exit 1
 fi
 SYSTEMCTL=/usr/bin/systemctl  # the exact command server.py runs

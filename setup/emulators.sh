@@ -1,31 +1,31 @@
 #!/bin/bash
 # Install the emulators PAIStation opens, for this processor: the Raspberry Pi 5 (aarch64) or a PC (x86_64).
 # Run as the desktop user (asks for sudo for the distribution's packages); running it again updates
-# DuckStation and skips what is already there. Each emulator ends up in ~/Emuladores/<dir> with a VERSION
-# file, which is where the console looks for it (see sistemas.json).
+# DuckStation and skips what is already there. Each emulator ends up in ~/Emulators/<dir> with a VERSION
+# file, which is where the console looks for it (see systems.json).
 #
 #                Raspberry Pi 5 (aarch64)                 PC (x86_64)
-#   PS2          ARMSX2 2.9 AppImage (16K or 4K pages)    PCSX2 2.8.2 AppImage              ~/Emuladores/armsx2 or pcsx2
-#   PlayStation  DuckStation AppImage, latest             the same                          ~/Emuladores/duckstation
-#   GameCube     Dolphin, distribution package            the package, or Flathub's if none ~/Emuladores/dolphin
+#   PS2          ARMSX2 2.9 AppImage (16K or 4K pages)    PCSX2 2.8.2 AppImage              ~/Emulators/armsx2 or pcsx2
+#   PlayStation  DuckStation AppImage, latest             the same                          ~/Emulators/duckstation
+#   GameCube     Dolphin, distribution package            the package, or Flathub's if none ~/Emulators/dolphin
 #   N64          mupen64plus (development branch: 2.6.0 crashes on 16K-page kernels, mupen64plus-core#1047)
 #                with GLideN64: the copy built for the Pi 5 that comes with the .deb, else built here
-#                (OpenGL ES 3 on the Pi, about 10 minutes; desktop OpenGL on a PC)  ~/Emuladores/mupen64plus
-#   DS           melonDS 1.1 AppImage                     the same                          ~/Emuladores/melonds
-#   GB/GBC/GBA   mGBA, distribution package (Qt)          the same                          ~/Emuladores/mgba
+#                (OpenGL ES 3 on the Pi, about 10 minutes; desktop OpenGL on a PC)  ~/Emulators/mupen64plus
+#   DS           melonDS 1.1 AppImage                     the same                          ~/Emulators/melonds
+#   GB/GBC/GBA   mGBA, distribution package (Qt)          the same                          ~/Emulators/mgba
 #
-# Usage: bash emuladores.sh [all|paquetes|ps2|duckstation|dolphin|mupen64plus|melonds|mgba]...
+# Usage: bash emulators.sh [all|packages|ps2|duckstation|dolphin|mupen64plus|melonds|mgba]...
 set -euo pipefail
 APP="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-EMU="$HOME/Emuladores"
-SRC="$EMU/fuentes"
+EMU="$HOME/Emulators"
+SRC="$EMU/sources"
 ARCH=$(uname -m)
 JOBS=$(nproc)
 mkdir -p "$EMU"
 
 case "$ARCH" in
   aarch64|x86_64) ;;
-  *) echo "Sin emuladores para $ARCH: PAIStation funciona en aarch64 (Raspberry Pi 5) y x86_64 (PC)" >&2; exit 1 ;;
+  *) echo "No emulators for $ARCH: PAIStation runs on aarch64 (Raspberry Pi 5) and x86_64 (PC)" >&2; exit 1 ;;
 esac
 
 # apt_available <package>: the distribution has a version of it to install (Ubuntu only names dolphin-emu)
@@ -39,7 +39,7 @@ apt_install() {
   [ ${#missing[@]} -eq 0 ] || sudo apt-get install -y --no-install-recommends "${missing[@]}"
 }
 
-paquetes() {
+packages() {
   # The AppImages bring their own Qt but use the system's OpenGL, and Qt 6 needs xcb-cursor under X11/XWayland
   local pkgs=(mgba-qt curl libopengl0 libxcb-cursor0)
   # Ubuntu has no Dolphin package: Flathub's then
@@ -47,15 +47,15 @@ paquetes() {
   apt_install "${pkgs[@]}"
 }
 
-# appimage <dir> <url> [version]: download an AppImage and unpack it in ~/Emuladores/<dir> (runs without FUSE)
+# appimage <dir> <url> [version]: download an AppImage and unpack it in ~/Emulators/<dir> (runs without FUSE)
 appimage() {
   local dir=$1 url=$2 version=${3:-} tmp
   if [ -n "$version" ] && [ "$(cat "$EMU/$dir/VERSION" 2>/dev/null)" = "$version" ]; then
-    echo "$dir $version ya está instalado"
+    echo "$dir $version is already installed"
     return
   fi
   tmp=$(mktemp -d "$EMU/.$dir-XXXX")
-  echo "Descargando $(basename "$url")"
+  echo "Downloading $(basename "$url")"
   curl -fL --progress-bar -o "$tmp/download" "$url"
   if [[ "$url" == *.zip ]]; then  # melonDS comes zipped
     python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$tmp/download" "$tmp/zip"
@@ -98,7 +98,7 @@ melonds() {
   appimage melonds "https://github.com/melonDS-emu/melonDS/releases/download/1.1/melonDS-1.1-appimage-$ARCH.zip" 1.1
 }
 
-# The console starts emulators from ~/Emuladores, so the packaged ones get a link there
+# The console starts emulators from ~/Emulators, so the packaged ones get a link there
 link_package() {
   local dir=$1 bin=$2 pkg=$3
   mkdir -p "$EMU/$dir"
@@ -129,7 +129,7 @@ dolphin() {
     mkdir -p "$shared" "$(dirname "$own")"
     if [ -d "$own" ] && [ ! -L "$own" ]; then
       cp -rn "$own/." "$shared/"
-      mv "$own" "$own.antes-de-paistation"
+      mv "$own" "$own.before-paistation"
     fi
     ln -sfn "$shared" "$own"
   done
@@ -137,7 +137,7 @@ dolphin() {
   rm -f "$EMU/dolphin/dolphin-emu"
   cat > "$EMU/dolphin/dolphin-emu" <<'EOF'
 #!/bin/sh
-# Dolphin from Flathub; it may use the home folder, where its settings (linked, see setup/emuladores.sh) and the games are
+# Dolphin from Flathub; it may use the home folder, where its settings (linked, see setup/emulators.sh) and the games are
 exec flatpak run --filesystem=home org.DolphinEmu.dolphin-emu "$@"
 EOF
   chmod +x "$EMU/dolphin/dolphin-emu"
@@ -145,15 +145,15 @@ EOF
 }
 
 mupen64plus() {
-  local dest="$EMU/mupen64plus" prebuilt="$APP/emuladores/mupen64plus"
+  local dest="$EMU/mupen64plus" prebuilt="$APP/emulators/mupen64plus"
   if [ -e "$dest/mupen64plus" ]; then
-    echo "mupen64plus $(cat "$dest/VERSION") ya está instalado"
+    echo "mupen64plus $(cat "$dest/VERSION") is already installed"
     return
   fi
   # The .deb for the Pi 5 carries a ready-made copy: use it when this system has all its libraries
   if [ -x "$prebuilt/mupen64plus" ] && ! ldd "$prebuilt/mupen64plus" "$prebuilt"/*.so* | grep -q 'not found'; then
     ln -sfn "$prebuilt" "$dest"
-    echo "mupen64plus $(cat "$dest/VERSION") (compilado para la Pi 5)"
+    echo "mupen64plus $(cat "$dest/VERSION") (built for the Pi 5)"
     return
   fi
   local opt="-O3" core=(NEW_DYNAREC=1 VULKAN=0) gl=() deps=(git cmake build-essential pkg-config libsdl2-dev
@@ -174,7 +174,7 @@ mupen64plus() {
   done
   [ -d GLideN64 ] || git clone -q --depth 1 https://github.com/gonetz/GLideN64
   local api="$SRC/mupen64plus-core/src/api"
-  echo "Compilando mupen64plus y GLideN64 ($JOBS núcleos)"
+  echo "Building mupen64plus and GLideN64 ($JOBS cores)"
   make -s -C mupen64plus-core/projects/unix all "${core[@]}" OPTFLAGS="$opt" -j"$JOBS"
   for repo in ui-console audio-sdl input-sdl rsp-hle; do
     make -s -C "mupen64plus-$repo/projects/unix" all APIDIR="$api" OPTFLAGS="$opt" -j"$JOBS"
@@ -192,16 +192,16 @@ mupen64plus() {
   echo "git $(git -C mupen64plus-core log -1 --format=%cs) + GLideN64 $(git -C GLideN64 rev-parse --short HEAD)" > "$dest/VERSION"
   for repo in mupen64plus-{core,ui-console,audio-sdl,input-sdl,rsp-hle} GLideN64; do  # GPL: where the sources are
     echo "$(git -C "$repo" remote get-url origin) $(git -C "$repo" rev-parse HEAD)"
-  done > "$dest/FUENTES"
+  done > "$dest/SOURCES"
 }
 
 [ $# -gt 0 ] || set -- all
 steps=()
 for step in "$@"; do
   case "$step" in
-    all) steps+=(paquetes ps2 duckstation dolphin mupen64plus melonds mgba) ;;
-    paquetes|ps2|duckstation|dolphin|mupen64plus|melonds|mgba) steps+=("$step") ;;
-    *) echo "usage: $0 [all|paquetes|ps2|duckstation|dolphin|mupen64plus|melonds|mgba]..." >&2; exit 1 ;;
+    all) steps+=(packages ps2 duckstation dolphin mupen64plus melonds mgba) ;;
+    packages|ps2|duckstation|dolphin|mupen64plus|melonds|mgba) steps+=("$step") ;;
+    *) echo "usage: $0 [all|packages|ps2|duckstation|dolphin|mupen64plus|melonds|mgba]..." >&2; exit 1 ;;
   esac
 done
 if [ ${#steps[@]} -eq 1 ]; then
@@ -214,6 +214,6 @@ for step in "${steps[@]}"; do
   bash "$0" "$step" || failed+=("$step")
 done
 if [ ${#failed[@]} -gt 0 ]; then
-  echo "No se pudo instalar: ${failed[*]}. Para volver a intentarlo: paistation emuladores ${failed[*]}" >&2
+  echo "Could not install: ${failed[*]}. To try again: paistation emulators ${failed[*]}" >&2
   exit 1
 fi

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Virtual PAIStation controller for testing without the real buttons (needs /dev/uinput access).
 
-It reports exactly what the Pico 2 firmware should report (see CONTROLES.md): standard Linux
+It reports exactly what the Pico 2 firmware should report (see CONTROLS.md): standard Linux
 gamepad buttons, D-pad on the hat, sticks on X/Y and RX/RY, analog triggers on Z/RZ plus their
 digital button. It is the same virtual controller a phone becomes when used as a controller.
 
-Usage: mando_virtual.py STEP [STEP ...]
+Usage: virtual_gamepad.py STEP [STEP ...]
   north           press and release
   home+north      hold home, tap north, release home
   north:3         hold for 3 seconds
@@ -48,7 +48,7 @@ def run(pad, step):
 
 
 if __name__ == '__main__':
-    device = VirtualGamepad('PAIStation mando (virtual)')
+    device = VirtualGamepad('PAIStation virtual gamepad')
     time.sleep(1.0)  # let udev, SDL and the browser notice the new device
     try:
         for s in sys.argv[1:]:

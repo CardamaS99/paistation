@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="es">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0A0A0B">
@@ -10,8 +11,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mando">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icono.svg">
-<title>PAIStation · Mando</title>
+<link rel="icon" href="/icon.svg">
+<title>PAIStation</title>
 <style>
 @font-face { font-family: 'Archivo'; src: url(/fonts/archivo.woff2) format('woff2'); font-weight: 400 900; font-stretch: 62% 125%; }
 @font-face { font-family: 'Plex Mono'; src: url(/fonts/plex-mono-500.woff2) format('woff2'); font-weight: 500; }
@@ -135,31 +136,35 @@ h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.05; font-weight: 800; font
     <div class="c btn home" data-z="btn" data-b="home" style="left:50%;top:84%">★</div>
     <div class="c btn pill" data-z="btn" data-b="start" style="left:61%;top:84%">START</div>
 
-    <div class="c info" style="left:50%;top:9%"><b>PAIStation</b><span class="chip" id="slot">MANDO</span><span class="rtt" id="rtt"><i></i><span>—</span></span></div>
-    <div class="c now" style="left:50%;top:39%"><span class="label" id="nowlabel">En la consola</span><b id="now">Menú</b></div>
-    <button class="c fs" id="fs" style="left:50%;top:62%" hidden>PANTALLA COMPLETA</button>
+    <div class="c info" style="left:50%;top:9%"><b>PAIStation</b><span class="chip" id="slot" data-t>GAMEPAD</span><span class="rtt" id="rtt"><i></i><span>—</span></span></div>
+    <div class="c now" style="left:50%;top:39%"><span class="label" id="nowlabel" data-t>On the console</span><b id="now" data-t>Menu</b></div>
+    <button class="c fs" id="fs" style="left:50%;top:62%" hidden data-t>FULL SCREEN</button>
   </div>
-  <div class="cover" id="conn"><div class="spin"></div><b id="conntitle">Conectando con la consola…</b><p id="conntext"></p></div>
-  <div class="cover" id="rotate"><div class="phone"></div><b>Gira el móvil</b><p id="rotatetext">El mando se usa en horizontal.</p><button class="textbtn" id="fs2" hidden>Pantalla completa</button></div>
+  <div class="cover" id="conn"><div class="spin"></div><b id="conntitle" data-t>Connecting to the console…</b><p id="conntext"></p></div>
+  <div class="cover" id="rotate"><div class="phone"></div><b data-t>Turn your phone sideways</b><p id="rotatetext" data-t>The gamepad is used sideways.</p><button class="textbtn" id="fs2" hidden data-t>Full screen</button></div>
 </div>
 
 <section id="login" hidden>
   <div class="card">
-    <div class="brand"><b>PAIStation</b><span>Mando remoto</span></div>
-    <h1>Usa el móvil como mando</h1>
-    <p>Introduce el PIN que muestra la consola en Ajustes › Mando remoto. Solo hace falta la primera vez.</p>
-    <form class="pinrow" id="pinform"><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN"><button class="go">Conectar</button></form>
+    <div class="brand"><b>PAIStation</b><span data-t>Remote gamepad</span></div>
+    <h1 data-t>Turn your phone into a gamepad</h1>
+    <p data-t>Enter the PIN the console shows in Settings › Remote gamepad. It is only needed the first time.</p>
+    <form class="pinrow" id="pinform"><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN"><button class="go" data-t>Connect</button></form>
     <div class="err" id="pinerr"></div>
   </div>
 </section>
 
+<script src="/i18n.js"></script>
 <script>
 'use strict';
+translatePage();
+document.title = `PAIStation · ${t('Gamepad')}`;
 const $ = (id) => document.getElementById(id);
 const area = $('area');
 const store = {
-  get() { try { return localStorage.getItem('paistation-mando'); } catch { return null; } },
-  set(v) { try { if (v) localStorage.setItem('paistation-mando', v); else localStorage.removeItem('paistation-mando'); } catch { /* private mode */ } },
+  // 'paistation-mando' is the name 0.6 used: phones paired then keep their key
+  get() { try { return localStorage.getItem('paistation-gamepad') || localStorage.getItem('paistation-mando'); } catch { return null; } },
+  set(v) { try { localStorage.removeItem('paistation-mando'); if (v) localStorage.setItem('paistation-gamepad', v); else localStorage.removeItem('paistation-gamepad'); } catch { /* private mode */ } },
 };
 
 let token = store.get();
@@ -212,7 +217,7 @@ $('fs').addEventListener('click', goFullscreen);
 $('fs2').addEventListener('click', goFullscreen);
 document.addEventListener('fullscreenchange', () => { syncFullscreen(); layout(); });
 if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) {
-  $('rotatetext').textContent = 'El mando se usa en horizontal. Para quitar las barras de Safari: Compartir › Añadir a pantalla de inicio.';
+  $('rotatetext').textContent = t("The gamepad is used sideways. To hide Safari's bars: Share › Add to Home Screen.");
 }
 
 // ── Connection ──────────────────────────────────────────────
@@ -236,7 +241,7 @@ function connect() {
       token = m.token;
       store.set(token);
       if (location.hash) history.replaceState(null, '', '/');
-      $('slot').textContent = `MANDO ${m.mando}`;
+      $('slot').textContent = t('GAMEPAD {n}', { n: m.slot });
       lastPong = performance.now();
       showPad();
       cover(null);
@@ -248,7 +253,7 @@ function connect() {
       showLogin(m.error);
     } else if (m.bye) {
       if (m.forget) { refused = true; token = null; store.set(null); showLogin(m.bye); }
-      else { ready = false; cover('Mando desactivado', `${m.bye}. Se volverá a conectar solo en cuanto lo actives.`); }
+      else { ready = false; cover(t('Gamepad turned off'), t('{reason}. It will reconnect by itself as soon as you turn it on.', { reason: m.bye })); }
     } else if ('p' in m) {
       lastPong = performance.now();
       const t = lastPong - m.p;
@@ -263,7 +268,7 @@ function connect() {
     releaseAll(false);
     if (refused || paused) return;
     if ($('pad').hidden) showPad();
-    if (was || $('conn').hidden) cover('Conectando con la consola…', 'Comprueba que el móvil sigue en la misma Wi-Fi que la consola.');
+    if (was || $('conn').hidden) cover(t('Connecting to the console…'), t('Check that the phone is still on the same Wi-Fi as the console.'));
     retryTimer = setTimeout(connect, Math.min(5000, 400 * 2 ** retries++));
   };
 }
@@ -287,8 +292,8 @@ function inkFor(hex) {
 }
 
 function showGame(m) {
-  $('nowlabel').textContent = m.juego ? 'Jugando' : 'En la consola';
-  $('now').textContent = m.juego || 'Menú';
+  $('nowlabel').textContent = m.game ? t('Playing') : t('On the console');
+  $('now').textContent = m.game || t('Menu');
   const color = /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : '#3D6BFF';
   document.documentElement.style.setProperty('--accent', color);
   document.documentElement.style.setProperty('--ink', inkFor(color));
@@ -445,17 +450,17 @@ document.addEventListener('visibilitychange', () => {
     ws?.close();
   } else if (paused) {
     paused = false;
-    if (token || pin) { cover('Conectando con la consola…'); connect(); }
+    if (token || pin) { cover(t('Connecting to the console…')); connect(); }
   }
 });
 
 $('pinform').addEventListener('submit', (e) => {
   e.preventDefault();
   pin = $('pin').value.replace(/\D/g, '');
-  if (pin.length !== 4) { $('pinerr').textContent = 'El PIN tiene 4 cifras'; return; }
+  if (pin.length !== 4) { $('pinerr').textContent = t('The PIN has 4 digits'); return; }
   $('pin').blur();
   showPad();
-  cover('Conectando con la consola…');
+  cover(t('Connecting to the console…'));
   connect();
 });
 $('pin').addEventListener('input', (e) => { if (e.target.value.replace(/\D/g, '').length === 4) $('pinform').requestSubmit(); });

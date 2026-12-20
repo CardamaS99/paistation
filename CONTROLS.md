@@ -24,11 +24,11 @@ La Pico 2 se conecta por USB como **mando HID** (uso *Game Pad*). Así Linux lo 
 
 ## Perfiles por emulador
 
-- **Dónde se definen:** cada emulador declara en `sistemas.json` → `emulator.controls`:
+- **Dónde se definen:** cada emulador declara en `systems.json` → `emulator.controls`:
   - `buttons`: los botones de la consola emulada;
   - `specials`: las acciones especiales con su atajo de teclado;
   - `defaults`: la asignación de fábrica (`buttons` = al pulsar, `combos` = con ★).
-- **Dónde se guardan los cambios:** en `~/consola/datos/controles.json`, que solo guarda lo que se cambia.
+- **Dónde se guardan los cambios:** en `~/.local/share/paistation/controls.json`, que solo guarda lo que se cambia.
 - **Cuándo se aplican:** al abrir un juego, la consola escribe la asignación en la configuración del propio emulador:
   - ARMSX2 (PCSX2 en un PC): `PCSX2.ini` › `[Pad1]`, con nombres SDL (las asignaciones de teclado se respetan). Ojo: SDL lee `BTN_NORTH` como el botón de la izquierda (en Linux comparte código con `BTN_X`), así que la consola escribe el de arriba como `FaceWest` y el de la izquierda como `FaceNorth`;
   - DuckStation: `settings.ini` › `[Pad1]`, igual que ARMSX2 pero con los nombres de SDL 3 (`A B X Y`, con el mismo cruce: el de arriba es `X`) y los sticks fijos;
@@ -58,19 +58,19 @@ Los botones del juego también siguen las letras de la carcasa en las consolas d
 
 ## El móvil como mando
 
-Con Ajustes › Mando remoto activado, cada móvil conectado es un mando virtual más, `PAIStation móvil N`, que envía exactamente los mismos códigos que la tabla de arriba (los gatillos del móvil son digitales: eje al máximo y botón a la vez). Por eso todo lo de este documento vale igual para el móvil: la interfaz, los perfiles, las combinaciones con ★ y el traductor, que lee todos los mandos conectados, también los que llegan a mitad de partida.
+Con Ajustes › Mando remoto activado, cada móvil conectado es un mando virtual más, `PAIStation phone N`, que envía exactamente los mismos códigos que la tabla de arriba (los gatillos del móvil son digitales: eje al máximo y botón a la vez). Por eso todo lo de este documento vale igual para el móvil: la interfaz, los perfiles, las combinaciones con ★ y el traductor, que lee todos los mandos conectados, también los que llegan a mitad de partida.
 
-- **Página:** `web/mando.html`, servida en el puerto 8081. Táctil con varios dedos a la vez: sticks flotantes (la base aparece donde pones el pulgar), cruceta de 8 direcciones, y un dedo entre dos de A B X Y pulsa los dos.
+- **Página:** `web/gamepad.html`, servida en el puerto 8081. Táctil con varios dedos a la vez: sticks flotantes (la base aparece donde pones el pulgar), cruceta de 8 direcciones, y un dedo entre dos de A B X Y pulsa los dos.
 - **Mensajes** (WebSocket `/ws`, JSON): primero `{"token"}` o `{"pin"}`; luego `{"b": "south", "v": 1}` para botones, `{"s": "l", "x": 0.5, "y": -1}` para sticks, `{"p": t}` cada segundo (la consola responde con el juego abierto y su color) y `{"r": 1}` para soltarlo todo.
 - **Jugador 2 en PS2 y PS1:** la consola copia la asignación de `[Pad1]` (`SDL-0`) a `[Pad2]` (`SDL-1`), sin el teclado.
 - **N64 y GameCube:** cada mando conectado al abrir el juego es un jugador (hasta 4); los que lleguen después no cuentan hasta el siguiente juego. El mando de la consola es siempre el jugador 1 y los móviles van detrás (un móvil que se acaba de desconectar conserva su mando un minuto y también cuenta).
 
 ## Probar sin el mando real
 
-`setup/mando_virtual.py` crea un mando que envía exactamente lo de la tabla de arriba:
+`setup/virtual_gamepad.py` crea un mando que envía exactamente lo de la tabla de arriba:
 
 ```bash
-python3 ~/consola/setup/mando_virtual.py north home+north:2 lstick=1,0:2 r2:1 wait:1
+python3 ~/paistation/setup/virtual_gamepad.py north home+north:2 lstick=1,0:2 r2:1 wait:1
 ```
 
-Necesita acceso a `/dev/uinput`, que da `setup/permisos.sh`.
+Necesita acceso a `/dev/uinput`, que da `sudo paistation setup-permissions`.

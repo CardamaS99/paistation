@@ -13,13 +13,13 @@
         "id": "armsx2",
         "name": "ARMSX2",
         "dir": "armsx2",
-        "about": "Fork de PCSX2 para ARM64. Dibuja con OpenGL en la GPU de la Pi 5.",
-        "data": "{home}/Emuladores/datos/ARMSX2",
-        "arch": {"x86_64": {"id": "pcsx2", "name": "PCSX2", "dir": "pcsx2", "data": "{home}/Emuladores/datos/PCSX2",
-                            "about": "El emulador de PS2 original (ARMSX2 es su versión para ARM). Mismos ajustes y mismas BIOS."}},
-        "command": ["{emu}/AppRun", "-datapath", "{home}/Emuladores/datos", "-nogui", "-fullscreen", "--", "{rom}"],
+        "about": "A PCSX2 fork for ARM64. Draws with OpenGL on the Pi 5's GPU.",
+        "data": "{home}/Emulators/data/ARMSX2",
+        "arch": {"x86_64": {"id": "pcsx2", "name": "PCSX2", "dir": "pcsx2", "data": "{home}/Emulators/data/PCSX2",
+                            "about": "The original PS2 emulator (ARMSX2 is its ARM version). Same settings and same BIOS files."}},
+        "command": ["{emu}/AppRun", "-datapath", "{home}/Emulators/data", "-nogui", "-fullscreen", "--", "{rom}"],
         "quit_signal": "SIGTERM",
-        "bios": {"dir": "{home}/Emuladores/bios", "config": ["{data}/inis/PCSX2.ini", "Filenames", "BIOS"]},
+        "bios": {"dir": "{home}/Emulators/bios", "config": ["{data}/inis/PCSX2.ini", "Filenames", "BIOS"]},
         "gamedb": "{emu}/usr/bin/resources/GameIndex.yaml",
         "savestates": {"dir": "{data}/sstates", "glob": "{serial} *.p2s", "slot": "\\.(\\d+)\\.p2s$"},
         "preset": [
@@ -27,7 +27,7 @@
             "UI": {"SettingsVersion": "1", "SetupWizardIncomplete": "false", "StartFullscreen": "true", "HideMouseCursor": "true",
                    "ConfirmShutdown": "false", "PauseOnFocusLoss": "false", "DoubleClickTogglesFullscreen": "false",
                    "InhibitScreensaver": "true"},
-            "Folders": {"Bios": "{home}/Emuladores/bios"},
+            "Folders": {"Bios": "{home}/Emulators/bios"},
             "InputSources": {"SDL": "true"},
             "Hotkeys": {"OpenPauseMenu": "Keyboard/Escape", "SaveStateToSlot": "Keyboard/F1", "NextSaveStateSlot": "Keyboard/F2",
                         "LoadStateFromSlot": "Keyboard/F3", "ToggleTurbo": "Keyboard/Tab", "Screenshot": "Keyboard/F8"}
@@ -40,12 +40,12 @@
           "file": "{data}/inis/PCSX2.ini",
           "section": "EmuCore/GS",
           "items": [
-            {"id": "upscale", "label": "Resolución interna", "key": "upscale_multiplier", "default": "1",
-             "options": [["1", "Nativa"], ["2", "2×"], ["3", "3×"]]},
-            {"id": "aspect", "label": "Formato de imagen", "key": "AspectRatio", "default": "Auto 4:3/3:2",
-             "options": [["Auto 4:3/3:2", "Automático"], ["4:3", "4:3"], ["16:9", "16:9"], ["Stretch", "Estirar"]]},
-            {"id": "fps", "label": "Contador de FPS", "key": "OsdShowFPS", "default": "true",
-             "options": [["true", "Visible"], ["false", "Oculto"]]}
+            {"id": "upscale", "label": "Internal resolution", "key": "upscale_multiplier", "default": "1",
+             "options": [["1", "Native"], ["2", "2×"], ["3", "3×"]]},
+            {"id": "aspect", "label": "Aspect ratio", "key": "AspectRatio", "default": "Auto 4:3/3:2",
+             "options": [["Auto 4:3/3:2", "Automatic"], ["4:3", "4:3"], ["16:9", "16:9"], ["Stretch", "Stretch"]]},
+            {"id": "fps", "label": "FPS counter", "key": "OsdShowFPS", "default": "true",
+             "options": [["true", "Shown"], ["false", "Hidden"]]}
           ]
         },
         "controls": {
@@ -55,10 +55,10 @@
           "section": "Pad1",
           "player2": "Pad2",
           "buttons": [
-            {"id": "cross", "label": "✕ Cruz", "config": "Cross"},
-            {"id": "circle", "label": "○ Círculo", "config": "Circle"},
-            {"id": "square", "label": "□ Cuadrado", "config": "Square"},
-            {"id": "triangle", "label": "△ Triángulo", "config": "Triangle"},
+            {"id": "cross", "label": "✕ Cross", "config": "Cross"},
+            {"id": "circle", "label": "○ Circle", "config": "Circle"},
+            {"id": "square", "label": "□ Square", "config": "Square"},
+            {"id": "triangle", "label": "△ Triangle", "config": "Triangle"},
             {"id": "l1", "label": "L1", "config": "L1"}, {"id": "r1", "label": "R1", "config": "R1"},
             {"id": "l2", "label": "L2", "config": "L2"}, {"id": "r2", "label": "R2", "config": "R2"},
             {"id": "l3", "label": "L3", "config": "L3"}, {"id": "r3", "label": "R3", "config": "R3"},
@@ -67,13 +67,13 @@
             {"id": "left", "label": "←", "config": "Left"}, {"id": "right", "label": "→", "config": "Right"}
           ],
           "specials": [
-            {"id": "menu", "label": "Menú de pausa", "key": "KEY_ESC"},
-            {"id": "save", "label": "Guardar estado", "key": "KEY_F1"},
-            {"id": "load", "label": "Cargar estado", "key": "KEY_F3"},
-            {"id": "slot", "label": "Cambiar de ranura", "key": "KEY_F2"},
-            {"id": "turbo", "label": "Avance rápido", "key": "KEY_TAB"},
-            {"id": "screenshot", "label": "Captura", "key": "KEY_F8"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "menu", "label": "Pause menu", "key": "KEY_ESC"},
+            {"id": "save", "label": "Save state", "key": "KEY_F1"},
+            {"id": "load", "label": "Load state", "key": "KEY_F3"},
+            {"id": "slot", "label": "Change slot", "key": "KEY_F2"},
+            {"id": "turbo", "label": "Fast forward", "key": "KEY_TAB"},
+            {"id": "screenshot", "label": "Screenshot", "key": "KEY_F8"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"south": "cross", "east": "circle", "west": "square", "north": "triangle",
@@ -98,15 +98,15 @@
         "id": "duckstation",
         "name": "DuckStation",
         "dir": "duckstation",
-        "about": "Arranca con la BIOS de PS2 que ya tienes: lleva dentro la de PlayStation.",
+        "about": "Boots with the PS2 BIOS you already have: it contains the PlayStation one.",
         "command": ["{emu}/AppRun", "-batch", "-fullscreen", "--", "{rom}"],
         "quit_signal": "SIGTERM",
-        "bios": {"dir": "{home}/Emuladores/bios", "auto": true},
+        "bios": {"dir": "{home}/Emulators/bios", "auto": true},
         "savestates": {"dir": "{home}/.local/share/duckstation/savestates", "glob": "{serial}_*.sav", "slot": "_(\\d+)\\.sav$"},
         "preset": [{"file": "{home}/.local/share/duckstation/settings.ini", "values": {
           "Main": {"SetupWizardIncomplete": "false", "ConfirmPowerOff": "false", "StartFullscreen": "true", "PauseOnFocusLoss": "false"},
           "AutoUpdater": {"CheckAtStartup": "false"},
-          "BIOS": {"SearchDirectory": "{home}/Emuladores/bios"},
+          "BIOS": {"SearchDirectory": "{home}/Emulators/bios"},
           "InputSources": {"SDL": "true"},
           "Pad1": {"Type": "AnalogController"},
           "Hotkeys": {"OpenPauseMenu": "Keyboard/Escape", "SaveSelectedSaveState": "Keyboard/F1", "SelectNextSaveStateSlot": "Keyboard/F2",
@@ -117,14 +117,14 @@
           "file": "{home}/.local/share/duckstation/settings.ini",
           "section": "GPU",
           "items": [
-            {"id": "backend", "label": "Gráficos", "key": "Renderer", "default": "Automatic",
-             "options": [["OpenGL", "OpenGL"], ["Vulkan", "Vulkan"], ["Automatic", "Automático"]]},
-            {"id": "upscale", "label": "Resolución interna", "key": "ResolutionScale", "default": "1",
-             "options": [["1", "Nativa"], ["2", "2×"], ["3", "3× · 720p"], ["4", "4×"]]},
-            {"id": "aspect", "label": "Formato de imagen", "section": "Display", "key": "AspectRatio", "default": "Auto (Game Native)",
-             "options": [["Auto (Game Native)", "Automático"], ["4:3", "4:3"], ["16:9", "16:9"], ["Stretch To Fill", "Estirar"]]},
-            {"id": "fps", "label": "Contador de FPS", "section": "Display", "key": "ShowFPS", "default": "false",
-             "options": [["true", "Visible"], ["false", "Oculto"]]}
+            {"id": "backend", "label": "Graphics", "key": "Renderer", "default": "Automatic",
+             "options": [["OpenGL", "OpenGL"], ["Vulkan", "Vulkan"], ["Automatic", "Automatic"]]},
+            {"id": "upscale", "label": "Internal resolution", "key": "ResolutionScale", "default": "1",
+             "options": [["1", "Native"], ["2", "2×"], ["3", "3× · 720p"], ["4", "4×"]]},
+            {"id": "aspect", "label": "Aspect ratio", "section": "Display", "key": "AspectRatio", "default": "Auto (Game Native)",
+             "options": [["Auto (Game Native)", "Automatic"], ["4:3", "4:3"], ["16:9", "16:9"], ["Stretch To Fill", "Stretch"]]},
+            {"id": "fps", "label": "FPS counter", "section": "Display", "key": "ShowFPS", "default": "false",
+             "options": [["true", "Shown"], ["false", "Hidden"]]}
           ]
         },
         "controls": {
@@ -137,26 +137,26 @@
                     "RUp": "-RightY", "RDown": "+RightY", "RLeft": "-RightX", "RRight": "+RightX",
                     "SmallMotor": "SmallMotor", "LargeMotor": "LargeMotor"},
           "buttons": [
-            {"id": "cross", "label": "✕ Cruz", "config": "Cross"},
-            {"id": "circle", "label": "○ Círculo", "config": "Circle"},
-            {"id": "square", "label": "□ Cuadrado", "config": "Square"},
-            {"id": "triangle", "label": "△ Triángulo", "config": "Triangle"},
+            {"id": "cross", "label": "✕ Cross", "config": "Cross"},
+            {"id": "circle", "label": "○ Circle", "config": "Circle"},
+            {"id": "square", "label": "□ Square", "config": "Square"},
+            {"id": "triangle", "label": "△ Triangle", "config": "Triangle"},
             {"id": "l1", "label": "L1", "config": "L1"}, {"id": "r1", "label": "R1", "config": "R1"},
             {"id": "l2", "label": "L2", "config": "L2"}, {"id": "r2", "label": "R2", "config": "R2"},
             {"id": "l3", "label": "L3", "config": "L3"}, {"id": "r3", "label": "R3", "config": "R3"},
             {"id": "select", "label": "Select", "config": "Select"}, {"id": "start", "label": "Start", "config": "Start"},
-            {"id": "analog", "label": "Botón Analog", "config": "Analog"},
+            {"id": "analog", "label": "Analog button", "config": "Analog"},
             {"id": "up", "label": "↑", "config": "Up"}, {"id": "down", "label": "↓", "config": "Down"},
             {"id": "left", "label": "←", "config": "Left"}, {"id": "right", "label": "→", "config": "Right"}
           ],
           "specials": [
-            {"id": "menu", "label": "Menú de pausa", "key": "KEY_ESC"},
-            {"id": "save", "label": "Guardar estado", "key": "KEY_F1"},
-            {"id": "load", "label": "Cargar estado", "key": "KEY_F3"},
-            {"id": "slot", "label": "Cambiar de ranura", "key": "KEY_F2"},
-            {"id": "turbo", "label": "Avance rápido", "key": "KEY_TAB"},
-            {"id": "screenshot", "label": "Captura", "key": "KEY_F8"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "menu", "label": "Pause menu", "key": "KEY_ESC"},
+            {"id": "save", "label": "Save state", "key": "KEY_F1"},
+            {"id": "load", "label": "Load state", "key": "KEY_F3"},
+            {"id": "slot", "label": "Change slot", "key": "KEY_F2"},
+            {"id": "turbo", "label": "Fast forward", "key": "KEY_TAB"},
+            {"id": "screenshot", "label": "Screenshot", "key": "KEY_F8"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"south": "cross", "east": "circle", "west": "square", "north": "triangle",
@@ -180,7 +180,7 @@
         "id": "dolphin",
         "name": "Dolphin",
         "dir": "dolphin",
-        "about": "Con Vulkan: OpenGL se cierra al guardar o cargar estado en la GPU de la Pi 5.",
+        "about": "Uses Vulkan: OpenGL crashes when saving or loading a state on the Pi 5's GPU.",
         "command": ["{emu}/dolphin-emu", "-b", "-e", "{rom}"],
         "env": {"QT_QPA_PLATFORM": "xcb"},
         "quit_signal": "SIGTERM",
@@ -198,14 +198,14 @@
           "file": "{home}/.config/dolphin-emu/GFX.ini",
           "section": "Settings",
           "items": [
-            {"id": "language", "label": "Idioma de los juegos", "file": "{home}/.config/dolphin-emu/Dolphin.ini", "section": "Core", "key": "SelectedLanguage", "default": "0",
+            {"id": "language", "label": "Game language", "file": "{home}/.config/dolphin-emu/Dolphin.ini", "section": "Core", "key": "SelectedLanguage", "default": "0",
              "options": [["3", "Español"], ["0", "English"], ["2", "Français"], ["1", "Deutsch"], ["4", "Italiano"], ["5", "Nederlands"]]},
-            {"id": "upscale", "label": "Resolución interna", "key": "InternalResolution", "default": "1",
-             "options": [["1", "Nativa · 480p"], ["2", "2×"]]},
-            {"id": "aspect", "label": "Formato de imagen", "key": "AspectRatio", "default": "0",
-             "options": [["0", "Automático"], ["2", "4:3"], ["1", "16:9"], ["3", "Estirar"]]},
-            {"id": "fps", "label": "Contador de FPS", "key": "ShowFPS", "default": "False",
-             "options": [["True", "Visible"], ["False", "Oculto"]]}
+            {"id": "upscale", "label": "Internal resolution", "key": "InternalResolution", "default": "1",
+             "options": [["1", "Native · 480p"], ["2", "2×"]]},
+            {"id": "aspect", "label": "Aspect ratio", "key": "AspectRatio", "default": "0",
+             "options": [["0", "Automatic"], ["2", "4:3"], ["1", "16:9"], ["3", "Stretch"]]},
+            {"id": "fps", "label": "FPS counter", "key": "ShowFPS", "default": "False",
+             "options": [["True", "Shown"], ["False", "Hidden"]]}
           ]
         },
         "controls": {
@@ -228,12 +228,12 @@
             {"id": "left", "label": "←", "config": "D-Pad/Left"}, {"id": "right", "label": "→", "config": "D-Pad/Right"}
           ],
           "specials": [
-            {"id": "save", "label": "Guardar estado", "key": "KEY_LEFTSHIFT+KEY_F1"},
-            {"id": "load", "label": "Cargar estado", "key": "KEY_F1"},
-            {"id": "pause", "label": "Pausa", "key": "KEY_F10"},
-            {"id": "turbo", "label": "Sin límite de velocidad", "key": "KEY_TAB"},
-            {"id": "screenshot", "label": "Captura", "key": "KEY_F9"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "save", "label": "Save state", "key": "KEY_LEFTSHIFT+KEY_F1"},
+            {"id": "load", "label": "Load state", "key": "KEY_F1"},
+            {"id": "pause", "label": "Pause", "key": "KEY_F10"},
+            {"id": "turbo", "label": "Unlimited speed", "key": "KEY_TAB"},
+            {"id": "screenshot", "label": "Screenshot", "key": "KEY_F9"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"east": "a", "south": "b", "north": "x", "west": "y", "r1": "z", "l2": "l", "r2": "r",
@@ -256,7 +256,7 @@
         "id": "mupen64plus",
         "name": "mupen64plus",
         "dir": "mupen64plus",
-        "about": "Con GLideN64 (OpenGL ES en la Pi 5). Los botones C van en el stick derecho.",
+        "about": "With GLideN64 (OpenGL ES on the Pi 5). The C buttons are on the right stick.",
         "command": ["{emu}/mupen64plus", "--corelib", "{emu}/libmupen64plus.so.2", "--plugindir", "{emu}", "--datadir", "{emu}/data",
                     "--fullscreen", "--resolution", "1280x720", "--gfx", "mupen64plus-video-GLideN64.so", "--audio", "mupen64plus-audio-sdl.so",
                     "--input", "mupen64plus-input-sdl.so", "--rsp", "mupen64plus-rsp-hle.so", "{rom}"],
@@ -272,12 +272,12 @@
           "file": "{home}/.config/mupen64plus/mupen64plus.cfg",
           "section": "Video-GLideN64",
           "items": [
-            {"id": "upscale", "label": "Resolución interna", "key": "UseNativeResolutionFactor", "default": "0",
-             "options": [["1", "Nativa"], ["2", "2×"], ["0", "La de la pantalla"]]},
-            {"id": "aspect", "label": "Formato de imagen", "key": "AspectRatio", "default": "1",
-             "options": [["1", "4:3"], ["2", "16:9"], ["3", "16:9 ajustado"], ["0", "Estirar"]]},
-            {"id": "fps", "label": "Contador de FPS", "key": "ShowFPS", "default": "False",
-             "options": [["True", "Visible"], ["False", "Oculto"]]}
+            {"id": "upscale", "label": "Internal resolution", "key": "UseNativeResolutionFactor", "default": "0",
+             "options": [["1", "Native"], ["2", "2×"], ["0", "Same as the screen"]]},
+            {"id": "aspect", "label": "Aspect ratio", "key": "AspectRatio", "default": "1",
+             "options": [["1", "4:3"], ["2", "16:9"], ["3", "16:9 adjusted"], ["0", "Stretch"]]},
+            {"id": "fps", "label": "FPS counter", "key": "ShowFPS", "default": "False",
+             "options": [["True", "Shown"], ["False", "Hidden"]]}
           ]
         },
         "controls": {
@@ -299,14 +299,14 @@
             {"id": "left", "label": "←", "config": "DPad L"}, {"id": "right", "label": "→", "config": "DPad R"}
           ],
           "specials": [
-            {"id": "save", "label": "Guardar estado", "key": "KEY_F5"},
-            {"id": "load", "label": "Cargar estado", "key": "KEY_F7"},
-            {"id": "slot", "label": "Cambiar de ranura", "key": "KEY_F6"},
-            {"id": "pause", "label": "Pausa", "key": "KEY_P"},
-            {"id": "reset", "label": "Reiniciar el juego", "key": "KEY_F9"},
-            {"id": "turbo", "label": "Avance rápido", "key": "KEY_F"},
-            {"id": "screenshot", "label": "Captura", "key": "KEY_F12"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "save", "label": "Save state", "key": "KEY_F5"},
+            {"id": "load", "label": "Load state", "key": "KEY_F7"},
+            {"id": "slot", "label": "Change slot", "key": "KEY_F6"},
+            {"id": "pause", "label": "Pause", "key": "KEY_P"},
+            {"id": "reset", "label": "Reset game", "key": "KEY_F9"},
+            {"id": "turbo", "label": "Fast forward", "key": "KEY_F"},
+            {"id": "screenshot", "label": "Screenshot", "key": "KEY_F12"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"east": "a", "south": "b", "l2": "z", "l1": "l", "r1": "r", "start": "start",
@@ -328,7 +328,7 @@
         "id": "melonds",
         "name": "melonDS",
         "dir": "melonds",
-        "about": "La pantalla táctil de la DS responde al dedo. Usa su BIOS libre integrada.",
+        "about": "The DS touch screen responds to your finger. Uses its free built-in BIOS.",
         "command": ["{emu}/AppRun", "-f", "{rom}"],
         "env": {"QT_QPA_PLATFORM": "xcb"},
         "quit_signal": "SIGINT",
@@ -337,14 +337,14 @@
           "section": "Instance0.Window0",
           "preview": "ds",
           "items": [
-            {"id": "layout", "label": "Colocación", "key": "ScreenLayout", "default": "2",
-             "options": [["2", "Lado a lado"], ["1", "Una encima de otra"], ["3", "Híbrida"]]},
-            {"id": "sizing", "label": "Tamaño", "key": "ScreenSizing", "default": "0",
-             "options": [["0", "Iguales"], ["1", "Grande la de arriba"], ["2", "Grande la táctil"], ["4", "Solo la de arriba"], ["5", "Solo la táctil"]]},
-            {"id": "swap", "label": "Orden", "key": "ScreenSwap", "default": "false",
-             "options": [["false", "Normal"], ["true", "Intercambiadas"]]},
-            {"id": "rotation", "label": "Giro", "key": "ScreenRotation", "default": "0",
-             "options": [["0", "Sin girar"], ["1", "90°"], ["2", "180°"], ["3", "270°"]]}
+            {"id": "layout", "label": "Layout", "key": "ScreenLayout", "default": "2",
+             "options": [["2", "Side by side"], ["1", "One above the other"], ["3", "Hybrid"]]},
+            {"id": "sizing", "label": "Size", "key": "ScreenSizing", "default": "0",
+             "options": [["0", "Equal"], ["1", "Top one bigger"], ["2", "Touch one bigger"], ["4", "Top one only"], ["5", "Touch one only"]]},
+            {"id": "swap", "label": "Order", "key": "ScreenSwap", "default": "false",
+             "options": [["false", "Normal"], ["true", "Swapped"]]},
+            {"id": "rotation", "label": "Rotation", "key": "ScreenRotation", "default": "0",
+             "options": [["0", "Not rotated"], ["1", "90°"], ["2", "180°"], ["3", "270°"]]}
           ]
         },
         "controls": {
@@ -368,14 +368,14 @@
             {"id": "right", "label": "→", "config": "Right", "key": "KEY_RIGHT"}
           ],
           "specials": [
-            {"id": "lid", "label": "Cerrar / abrir la tapa", "config": "HK_Lid", "key": "KEY_F1"},
-            {"id": "mic", "label": "Soplar al micrófono", "config": "HK_Mic", "key": "KEY_F2"},
-            {"id": "swap", "label": "Intercambiar pantallas", "config": "HK_SwapScreens", "key": "KEY_F3"},
-            {"id": "emphasis", "label": "Cambiar la pantalla grande", "config": "HK_SwapScreenEmphasis", "key": "KEY_F4"},
-            {"id": "pause", "label": "Pausa", "config": "HK_Pause", "key": "KEY_F5"},
-            {"id": "reset", "label": "Reiniciar el juego", "config": "HK_Reset", "key": "KEY_F6"},
-            {"id": "turbo", "label": "Avance rápido", "config": "HK_FastForwardToggle", "key": "KEY_F7"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "lid", "label": "Close / open the lid", "config": "HK_Lid", "key": "KEY_F1"},
+            {"id": "mic", "label": "Blow into the microphone", "config": "HK_Mic", "key": "KEY_F2"},
+            {"id": "swap", "label": "Swap screens", "config": "HK_SwapScreens", "key": "KEY_F3"},
+            {"id": "emphasis", "label": "Change the big screen", "config": "HK_SwapScreenEmphasis", "key": "KEY_F4"},
+            {"id": "pause", "label": "Pause", "config": "HK_Pause", "key": "KEY_F5"},
+            {"id": "reset", "label": "Reset game", "config": "HK_Reset", "key": "KEY_F6"},
+            {"id": "turbo", "label": "Fast forward", "config": "HK_FastForwardToggle", "key": "KEY_F7"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"east": "a", "south": "b", "north": "x", "west": "y", "l1": "l", "r1": "r",
@@ -398,7 +398,7 @@
         "id": "mgba",
         "name": "mGBA",
         "dir": "mgba",
-        "about": "Game Boy, Game Boy Color y Game Boy Advance. Las partidas se guardan junto al juego.",
+        "about": "Game Boy, Game Boy Color and Game Boy Advance. Saves are kept next to the game.",
         "command": ["{emu}/mgba-qt", "-f", "{rom}"],
         "quit_signal": "SIGTERM",
         "savestates": {"dir": "{romdir}", "glob": "{stem}.ss[0-9]", "slot": "\\.ss(\\d)$"},
@@ -409,10 +409,10 @@
           "file": "{home}/.config/mgba/config.ini",
           "section": "ports.qt",
           "items": [
-            {"id": "integer", "label": "Escalado", "key": "lockIntegerScaling", "default": "0",
-             "options": [["0", "Lo más grande posible"], ["1", "Píxeles exactos"]]},
-            {"id": "filter", "label": "Suavizado", "key": "resampleVideo", "default": "0",
-             "options": [["0", "Píxeles nítidos"], ["1", "Suave"]]}
+            {"id": "integer", "label": "Scaling", "key": "lockIntegerScaling", "default": "0",
+             "options": [["0", "As big as possible"], ["1", "Exact pixels"]]},
+            {"id": "filter", "label": "Smoothing", "key": "resampleVideo", "default": "0",
+             "options": [["0", "Sharp pixels"], ["1", "Smooth"]]}
           ]
         },
         "controls": {
@@ -433,16 +433,16 @@
             {"id": "right", "label": "→", "config": "keyRight", "key": "KEY_RIGHT"}
           ],
           "specials": [
-            {"id": "save", "label": "Guardar estado", "key": "KEY_LEFTSHIFT+KEY_F1"},
-            {"id": "load", "label": "Cargar estado", "key": "KEY_F1"},
-            {"id": "savemenu", "label": "Guardar en otra ranura", "key": "KEY_LEFTSHIFT+KEY_F10"},
-            {"id": "loadmenu", "label": "Cargar de otra ranura", "key": "KEY_F10"},
-            {"id": "pause", "label": "Pausa", "key": "KEY_LEFTCTRL+KEY_P"},
-            {"id": "reset", "label": "Reiniciar el juego", "key": "KEY_LEFTCTRL+KEY_R"},
-            {"id": "turbo", "label": "Avance rápido (mantener)", "key": "KEY_TAB"},
-            {"id": "rewind", "label": "Rebobinar (mantener)", "key": "KEY_GRAVE"},
-            {"id": "screenshot", "label": "Captura", "key": "KEY_F12"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "save", "label": "Save state", "key": "KEY_LEFTSHIFT+KEY_F1"},
+            {"id": "load", "label": "Load state", "key": "KEY_F1"},
+            {"id": "savemenu", "label": "Save to another slot", "key": "KEY_LEFTSHIFT+KEY_F10"},
+            {"id": "loadmenu", "label": "Load from another slot", "key": "KEY_F10"},
+            {"id": "pause", "label": "Pause", "key": "KEY_LEFTCTRL+KEY_P"},
+            {"id": "reset", "label": "Reset game", "key": "KEY_LEFTCTRL+KEY_R"},
+            {"id": "turbo", "label": "Fast forward (hold)", "key": "KEY_TAB"},
+            {"id": "rewind", "label": "Rewind (hold)", "key": "KEY_GRAVE"},
+            {"id": "screenshot", "label": "Screenshot", "key": "KEY_F12"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"east": "a", "south": "b", "l1": "l", "r1": "r", "start": "start", "select": "select",
@@ -480,16 +480,16 @@
             {"id": "right", "label": "→", "config": "keyRight", "key": "KEY_RIGHT"}
           ],
           "specials": [
-            {"id": "save", "label": "Guardar estado", "key": "KEY_LEFTSHIFT+KEY_F1"},
-            {"id": "load", "label": "Cargar estado", "key": "KEY_F1"},
-            {"id": "savemenu", "label": "Guardar en otra ranura", "key": "KEY_LEFTSHIFT+KEY_F10"},
-            {"id": "loadmenu", "label": "Cargar de otra ranura", "key": "KEY_F10"},
-            {"id": "pause", "label": "Pausa", "key": "KEY_LEFTCTRL+KEY_P"},
-            {"id": "reset", "label": "Reiniciar el juego", "key": "KEY_LEFTCTRL+KEY_R"},
-            {"id": "turbo", "label": "Avance rápido (mantener)", "key": "KEY_TAB"},
-            {"id": "rewind", "label": "Rebobinar (mantener)", "key": "KEY_GRAVE"},
-            {"id": "screenshot", "label": "Captura", "key": "KEY_F12"},
-            {"id": "quit", "label": "Salir del juego"}
+            {"id": "save", "label": "Save state", "key": "KEY_LEFTSHIFT+KEY_F1"},
+            {"id": "load", "label": "Load state", "key": "KEY_F1"},
+            {"id": "savemenu", "label": "Save to another slot", "key": "KEY_LEFTSHIFT+KEY_F10"},
+            {"id": "loadmenu", "label": "Load from another slot", "key": "KEY_F10"},
+            {"id": "pause", "label": "Pause", "key": "KEY_LEFTCTRL+KEY_P"},
+            {"id": "reset", "label": "Reset game", "key": "KEY_LEFTCTRL+KEY_R"},
+            {"id": "turbo", "label": "Fast forward (hold)", "key": "KEY_TAB"},
+            {"id": "rewind", "label": "Rewind (hold)", "key": "KEY_GRAVE"},
+            {"id": "screenshot", "label": "Screenshot", "key": "KEY_F12"},
+            {"id": "quit", "label": "Quit game"}
           ],
           "defaults": {
             "buttons": {"east": "a", "south": "b", "start": "start", "select": "select",

@@ -8,9 +8,8 @@ const BAR = 48;
 // ── Helpers ──────────────────────────────────────────────────────
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf1 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+const nf1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 const pad2 = (n) => String(n).padStart(2, '0');
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function bytes(n) {
   if (n == null) return '—';
@@ -23,7 +22,7 @@ function bytes(n) {
 function duration(sec) {
   if (!sec) return null;
   const m = Math.round(sec / 60);
-  if (m < 1) return 'menos de 1 min';
+  if (m < 1) return t('under 1 min');
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
@@ -34,11 +33,11 @@ function when(ts) {
   const d = new Date(ts * 1000);
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
   const diff = Math.round((day(new Date()) - day(d)) / 864e5);
-  const hm = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-  if (diff <= 0) return `Hoy · ${hm}`;
-  if (diff === 1) return `Ayer · ${hm}`;
-  if (diff < 7) return `Hace ${diff} días`;
-  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  const hm = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (diff <= 0) return t('Today · {time}', { time: hm });
+  if (diff === 1) return t('Yesterday · {time}', { time: hm });
+  if (diff < 7) return t('{n} days ago', { n: diff });
+  return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 }
 
 function uptime(sec) {
@@ -80,12 +79,15 @@ const sysOf = (id) => S.lib?.systems.find((s) => s.id === id);
 const gameOf = (id) => S.lib?.games.find((g) => g.id === id);
 const running = () => S.status?.running || null;
 
+// Regions come from the server in English, maybe with the video standard: "Europe · PAL"
+const region = (text) => text.split(' · ').map((part) => t(part)).join(' · ');
+
 function tabs() {
-  const list = [{ id: 'all', label: 'Todos' }];
+  const list = [{ id: 'all', label: t('All') }];
   for (const s of S.lib?.systems || []) {
     if (s.emulator.installed || s.count) list.push({ id: s.id, label: s.short, color: s.color });
   }
-  list.push({ id: 'fav', label: 'Favoritos' });
+  list.push({ id: 'fav', label: t('Favorites') });
   return list;
 }
 
@@ -93,7 +95,7 @@ function shelf() {
   let games = (S.lib?.games || []).filter((g) => !g.hidden);
   if (S.tab === 'fav') games = games.filter((g) => g.favorite);
   else if (S.tab !== 'all') games = games.filter((g) => g.system === S.tab);
-  return games.sort((a, b) => (b.last || 0) - (a.last || 0) || a.title.localeCompare(b.title, 'es'));
+  return games.sort((a, b) => (b.last || 0) - (a.last || 0) || a.title.localeCompare(b.title, LANG));
 }
 
 function current() {
@@ -195,7 +197,7 @@ const levelColor = (p) => (p <= 15 ? 'var(--bad)' : p <= 35 ? 'var(--warn)' : 'v
 
 // ── Shared chrome ────────────────────────────────────────────────
 
-const clock = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const clock = () => new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function statusHTML() {
   const st = S.status;
@@ -238,8 +240,8 @@ function viewBoot() {
   const board = S.status?.battery ? ` · ${S.status.battery.board.toUpperCase()}` : '';
   const colors = systems.length ? systems.map((s) => s.color) : ['#F4F4F1'];
   const label = S.lib
-    ? `Buscando juegos · ${plural(found, 'encontrado', 'encontrados')} en ${plural(systems.length, 'sistema', 'sistemas')}`
-    : 'Buscando juegos…';
+    ? t('Looking for games · {found} in {systems}', { found: tn(found, '{n} game found', '{n} games found'), systems: tn(systems.length, '{n} system', '{n} systems') })
+    : t('Looking for games…');
   const segs = Array.from({ length: BAR }, (_, i) => `<i class="${i < S.boot ? 'on c' : ''}" style="--c:${colors[Math.floor(i / BAR * colors.length)]}"></i>`).join('');
   const orbit = systems.map((s, i) => {
     const a = (-30 + i * 52) * Math.PI / 180, r = [150, 230, 310][i % 3];  // one planet per system, on the rings
@@ -249,9 +251,9 @@ function viewBoot() {
     <svg class="rings" viewBox="0 0 560 560" fill="none" stroke="#2A2A2C">${[60, 150, 230, 310].map((r) => `<circle cx="280" cy="280" r="${r}"/>`).join('')}<circle cx="280" cy="280" r="32" fill="#F4F4F1" stroke="none"/>${orbit}</svg>
     <div class="hw">${esc(model + board)}<br>${esc(systems.map((s) => s.short).join(' · ') || '—')}</div>
     <div class="brand"><b>PAIStation</b><span>01</span></div>
-    <p class="tag">Consola portátil de emulación</p>
+    <p class="tag">${t('Handheld emulation console')}</p>
     <div class="bar" id="bootbar">${segs}</div>
-    <div class="foot"><span class="mono">${esc(label)}</span><button class="enter${S.bootReady ? ' show' : ''}" data-act="enter"><span class="key">A</span>ENTRAR</button></div>
+    <div class="foot"><span class="mono">${esc(label)}</span><button class="enter${S.bootReady ? ' show' : ''}" data-act="enter"><span class="key">A</span>${t('ENTER')}</button></div>
   </div>`;
 }
 
@@ -265,30 +267,30 @@ function heroArt(g, total) {
 
 function emulatorChips(g) {
   const emu = sysOf(g.system).emulator;
-  const chips = [`<span class="chip">Emulador <b>${esc(emu.name)}${emu.version ? ' ' + esc(emu.version) : ''}</b></span>`];
-  if (!emu.installed) chips.push('<span class="chip warn">Emulador <b>no instalado</b></span>');
-  else if (emu.bios.required && !emu.bios.ok) chips.push('<span class="chip warn">BIOS <b>falta</b></span>');
-  else chips.push('<span class="chip">Se ejecuta en <b>esta consola</b></span>');
+  const chips = [`<span class="chip">${t('Emulator')} <b>${esc(emu.name)}${emu.version ? ' ' + esc(emu.version) : ''}</b></span>`];
+  if (!emu.installed) chips.push(`<span class="chip warn">${t('Emulator')} <b>${t('not installed')}</b></span>`);
+  else if (emu.bios.required && !emu.bios.ok) chips.push(`<span class="chip warn">BIOS <b>${t('missing')}</b></span>`);
+  else chips.push(`<span class="chip">${t('Runs on')} <b>${t('this console')}</b></span>`);
   return chips.join('');
 }
 
 function hero(g, total) {
   const s = sysOf(g.system);
   const facts = [
-    g.played ? `<b>${duration(g.played)}</b> jugado` : 'Sin jugar todavía',
+    g.played ? t('{time} played', { time: `<b>${duration(g.played)}</b>` }) : t('Not played yet'),
     when(g.last),
-    g.states.length ? plural(g.states.length, 'estado guardado', 'estados guardados') : null,
+    g.states.length ? tn(g.states.length, '{n} saved state', '{n} saved states') : null,
   ].filter(Boolean).map((f) => `<span>${f}</span>`).join('');
   return `<section class="hero">
     <div class="hero-info">
-      <div class="eyebrow"><span class="c">${esc(s.name)}</span>${g.region ? ' · ' + esc(g.region) : ''}</div>
+      <div class="eyebrow"><span class="c">${esc(s.name)}</span>${g.region ? ' · ' + esc(region(g.region)) : ''}</div>
       <h1 class="hero-title fit" data-max="64" data-min="34" data-lines="2">${esc(g.title)}</h1>
       <div class="facts">${facts}</div>
       <div class="chips">${emulatorChips(g)}</div>
       <div class="actions">
-        <button class="btn primary" data-act="play" data-id="${g.id}"><span class="key">A</span>Jugar</button>
-        <button class="btn" data-act="open" data-id="${g.id}"><span class="key">Y</span>Ficha del juego</button>
-        <button class="btn square${g.favorite ? ' on' : ''}" data-act="fav" data-id="${g.id}" aria-label="Favorito">${I.star(g.favorite)}</button>
+        <button class="btn primary" data-act="play" data-id="${g.id}"><span class="key">A</span>${t('Play')}</button>
+        <button class="btn" data-act="open" data-id="${g.id}"><span class="key">Y</span>${t('Game details')}</button>
+        <button class="btn square${g.favorite ? ' on' : ''}" data-act="fav" data-id="${g.id}" aria-label="${t('Favorite')}">${I.star(g.favorite)}</button>
       </div>
     </div>
     ${heroArt(g, total)}
@@ -296,13 +298,13 @@ function hero(g, total) {
 }
 
 function emptyMessage() {
-  if (S.tab === 'fav') return '<b>Todavía no hay favoritos</b>Marca un juego con la estrella o con el botón X del mando.';
+  if (S.tab === 'fav') return `<b>${t('No favorites yet')}</b>${t('Mark a game with the star or with the X button.')}`;
   const s = sysOf(S.tab);
   if (s) {
-    if (!s.emulator.installed) return `<b>${esc(s.emulator.name)} no está instalado</b>Instálalo con <code>paistation emuladores</code> para jugar a ${esc(s.name)}.`;
-    return `<b>No hay juegos de ${esc(s.name)}</b><span>Súbelos desde el móvil o el PC en Ajustes › Subir juegos (${esc(s.extensions.join(' '))}).</span>`;
+    if (!s.emulator.installed) return `<b>${t('{emulator} is not installed', { emulator: esc(s.emulator.name) })}</b>${t('Install it with {command} to play {system}.', { command: '<code>paistation emulators</code>', system: esc(s.name) })}`;
+    return `<b>${t('No {system} games', { system: esc(s.name) })}</b><span>${t('Upload them from your phone or PC in Settings › Upload games ({formats}).', { formats: esc(s.extensions.join(' ')) })}</span>`;
   }
-  return '<b>No hay juegos</b><span>Súbelos desde el móvil o el PC en Ajustes › Subir juegos.</span>';
+  return `<b>${t('No games')}</b><span>${t('Upload them from your phone or PC in Settings › Upload games.')}</span>`;
 }
 
 function viewLibrary() {
@@ -320,13 +322,13 @@ function viewLibrary() {
   const heroHTML = g ? hero(g, games.length)
     : `<section class="hero"><div class="hero-info"><div class="empty">${emptyMessage()}</div></div><div class="hero-art">${generated({ id: S.tab, title: 'PS', system: sysOf(S.tab) ? S.tab : (S.lib?.systems[0]?.id || 'ps2') }, true)}</div></section>`;
   return `<div class="screen">
-    ${topBar(nav, `<button class="icon-btn" data-act="settings" aria-label="Ajustes">${I.sliders}</button>`)}
+    ${topBar(nav, `<button class="icon-btn" data-act="settings" aria-label="${t('Settings')}">${I.sliders}</button>`)}
     ${heroHTML}
     <section class="shelf">
-      <div class="shelf-head"><span>${plural(games.length, 'juego', 'juegos')} · ${esc(tab.label)}</span><span>Orden · últimos jugados</span></div>
+      <div class="shelf-head"><span>${tn(games.length, '{n} game', '{n} games')} · ${esc(tab.label)}</span><span>${t('Order · last played')}</span></div>
       ${games.length ? `<div class="tiles" id="tiles">${tiles}</div>` : ''}
     </section>
-    ${hints([['A', 'Jugar', 'play'], ['Y', 'Ficha', 'open'], ['X', 'Favorito', 'fav']], [['L1 R1', 'Sistema', 'tabNext'], ['START', 'Ajustes', 'settings']])}
+    ${hints([['A', t('Play'), 'play'], ['Y', t('Details'), 'open'], ['X', t('Favorite'), 'fav']], [['L1 R1', t('System'), 'tabNext'], ['START', t('Settings'), 'settings']])}
   </div>`;
 }
 
@@ -337,63 +339,65 @@ function viewGame() {
   const emu = s.emulator;
   const cover = g.art.boxart ? `<img src="${g.art.boxart}" alt="">` : generated(g);
   const rows = [
-    ['Emulador', `${emu.name}${emu.version ? ' ' + emu.version : ''}`, emu.installed ? '' : 'bad'],
-    ['Número de serie', g.serial || '—'],
-    ['Región', g.region || '—'],
-    g.system === 'ps2' ? ['Compatibilidad', g.compat ? `${g.compat} · base de PCSX2` : 'Sin datos', g.compat === 'Perfecta' || g.compat === 'Jugable' ? 'ok' : ''] : null,
+    [t('Emulator'), `${emu.name}${emu.version ? ' ' + emu.version : ''}`, emu.installed ? '' : 'bad'],
+    [t('Serial number'), g.serial || '—'],
+    [t('Region'), g.region ? region(g.region) : '—'],
+    g.system === 'ps2' ? [t('Compatibility'), g.compat ? t('{compat} · PCSX2 database', { compat: t(g.compat) }) : t('No data'), g.compat === 'Perfect' || g.compat === 'Playable' ? 'ok' : ''] : null,
   ].filter(Boolean).map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><span class="val ${cls || ''}">${esc(v)}</span></div>`).join('');
-  const toggles = `<button class="row act" data-act="fav" data-id="${g.id}"><span>Favorito</span><i class="toggle${g.favorite ? ' on' : ''}"></i></button>
-    <button class="row act" data-act="hide" data-id="${g.id}"><span>Mostrar en la biblioteca</span><i class="toggle${g.hidden ? '' : ' on'}"></i></button>`;
-  const shots = [g.art.snap, g.art.title].filter(Boolean).map((src) => `<img src="${src}" alt="">`).join('') || '<span class="none">Sin capturas. Se descargan junto a las carátulas.</span>';
+  const toggles = `<button class="row act" data-act="fav" data-id="${g.id}"><span>${t('Favorite')}</span><i class="toggle${g.favorite ? ' on' : ''}"></i></button>
+    <button class="row act" data-act="hide" data-id="${g.id}"><span>${t('Show in the library')}</span><i class="toggle${g.hidden ? '' : ' on'}"></i></button>`;
+  const shots = [g.art.snap, g.art.title].filter(Boolean).map((src) => `<img src="${src}" alt="">`).join('') || `<span class="none">${t('No screenshots. They are downloaded with the covers.')}</span>`;
   return `<div class="screen">
-    ${topBar(`<div class="crumb">Biblioteca / <b>${esc(g.title)}</b></div>`)}
+    ${topBar(`<div class="crumb">${t('Library')} / <b>${esc(g.title)}</b></div>`)}
     <div class="detail">
       <div class="detail-left">
         <div class="cover">${cover}</div>
         <dl class="stats">
-          <dt>Jugado</dt><dd>${esc(duration(g.played) || 'Nunca')}</dd>
-          <dt>Última vez</dt><dd>${esc(when(g.last) || '—')}</dd>
-          <dt>Tamaño</dt><dd>${esc(bytes(g.size))}</dd>
-          <dt>Archivo</dt><dd>${esc(g.file.split('/').pop())}</dd>
+          <dt>${t('Played')}</dt><dd>${esc(duration(g.played) || t('Never'))}</dd>
+          <dt>${t('Last time')}</dt><dd>${esc(when(g.last) || '—')}</dd>
+          <dt>${t('Size')}</dt><dd>${esc(bytes(g.size))}</dd>
+          <dt>${t('File')}</dt><dd>${esc(g.file.split('/').pop())}</dd>
         </dl>
       </div>
       <div class="detail-right">
         <div class="detail-head">
-          <div><div class="eyebrow"><span class="c">${esc(s.name)}</span>${g.region ? ' · ' + esc(g.region) : ''}</div>
+          <div><div class="eyebrow"><span class="c">${esc(s.name)}</span>${g.region ? ' · ' + esc(region(g.region)) : ''}</div>
           <h1 class="detail-title fit" data-max="52" data-min="30" data-lines="2">${esc(g.title)}</h1></div>
-          <button class="btn primary" data-act="play" data-id="${g.id}"><span class="key" style="width:auto;padding:0 6px;border-radius:9px;font-size:9px">START</span>Jugar</button>
+          <button class="btn primary" data-act="play" data-id="${g.id}"><span class="key" style="width:auto;padding:0 6px;border-radius:9px;font-size:9px">START</span>${t('Play')}</button>
         </div>
-        <div class="section-head"><span class="label">Información del juego</span><span class="note">Leída del propio archivo</span></div>
+        <div class="section-head"><span class="label">${t('Game information')}</span><span class="note">${t('Read from the file itself')}</span></div>
         <div class="rows">${rows}${toggles}</div>
-        <div class="section-head"><span class="label">Capturas</span></div>
+        <div class="section-head"><span class="label">${t('Screenshots')}</span></div>
         <div class="shots">${shots}</div>
       </div>
     </div>
-    ${hints([['B', 'Volver', 'back'], ['X', 'Favorito', 'fav']], [['START', 'Jugar', 'play']])}
+    ${hints([['B', t('Back'), 'back'], ['X', t('Favorite'), 'fav']], [['START', t('Play'), 'play']])}
   </div>`;
 }
 
-const SECTIONS = [['library', 'Biblioteca'], ['upload', 'Subir juegos'], ['emulators', 'Emuladores'], ['controls', 'Controles'],
-  ['remote', 'Mando remoto'], ['display', 'Pantalla y sonido'], ['power', 'Energía'], ['wifi', 'Wi-Fi'], ['ssh', 'Acceso SSH'], ['system', 'Sistema']];
+// [id, name]: the names go through t() when drawn
+const SECTIONS = [['library', 'Library'], ['upload', 'Upload games'], ['emulators', 'Emulators'], ['controls', 'Controls'],
+  ['remote', 'Remote gamepad'], ['display', 'Display and sound'], ['language', 'Language'], ['power', 'Power'], ['wifi', 'Wi-Fi'],
+  ['ssh', 'SSH access'], ['system', 'System']];
 
 function sectionLibrary() {
   const games = S.lib.games;
   const hidden = games.filter((g) => g.hidden).length;
   const online = S.status?.network.online;
   const cv = S.status?.covers || S.lib.covers;
-  let coverNote = online ? 'Las carátulas se buscan por nombre en thumbnails.libretro.com.' : 'Descargar carátulas necesita conexión a internet.';
-  if (cv.running) coverNote = `Descargando carátulas… ${cv.done} de ${cv.total}`;
+  let coverNote = online ? t('Covers are looked up by name on thumbnails.libretro.com.') : t('Downloading covers needs an internet connection.');
+  if (cv.running) coverNote = t('Downloading covers… {done} of {total}', { done: cv.done, total: cv.total });
   else if (cv.error) coverNote = cv.error;
-  else if (cv.total) coverNote = `Última descarga: ${cv.found} de ${cv.total} carátulas encontradas.`;
+  else if (cv.total) coverNote = t('Last download: {found} of {total} covers found.', { found: cv.found, total: cv.total });
   const rows = games.map((g) => {
     const s = sysOf(g.system);
-    return `<tr class="${g.hidden ? 'hidden' : ''}"><td><button data-act="hide" data-id="${g.id}" aria-label="Visible"><i class="toggle${g.hidden ? '' : ' on'}"></i></button></td>
+    return `<tr class="${g.hidden ? 'hidden' : ''}"><td><button data-act="hide" data-id="${g.id}" aria-label="${t('Visible')}"><i class="toggle${g.hidden ? '' : ' on'}"></i></button></td>
       <td>${esc(g.title)}</td><td><span class="syschip" style="${sysStyle(s)}">${esc(s.short)}</span></td>
       <td class="mono">${esc(s.emulator.name)}</td><td class="mono" style="text-align:right">${esc(bytes(g.size))}</td></tr>`;
   }).join('');
-  return `<div class="panel-head"><div><h1>Biblioteca</h1><p>${plural(games.length, 'juego', 'juegos')} en ~/Juegos · ${plural(hidden, 'oculto', 'ocultos')}</p></div>
-    <div class="btns"><button class="btn small light" data-act="section" data-id="upload">Subir por la red</button><button class="btn small" data-act="scan">Buscar juegos nuevos</button><button class="btn small" data-act="covers"${online && !cv.running ? '' : ' disabled'}>Descargar carátulas</button></div></div>
-    <table class="table"><thead><tr><th style="width:70px">Visible</th><th>Juego</th><th style="width:90px">Sistema</th><th style="width:130px">Emulador</th><th style="width:100px;text-align:right">Tamaño</th></tr></thead><tbody>${rows}</tbody></table>
+  return `<div class="panel-head"><div><h1>${t('Library')}</h1><p>${t('{games} in ~/Games · {hidden}', { games: tn(games.length, '{n} game', '{n} games'), hidden: tn(hidden, '{n} hidden game', '{n} hidden games') })}</p></div>
+    <div class="btns"><button class="btn small light" data-act="section" data-id="upload">${t('Upload over the network')}</button><button class="btn small" data-act="scan">${t('Look for new games')}</button><button class="btn small" data-act="covers"${online && !cv.running ? '' : ' disabled'}>${t('Download covers')}</button></div></div>
+    <table class="table"><thead><tr><th style="width:70px">${t('Visible')}</th><th>${t('Game')}</th><th style="width:90px">${t('System')}</th><th style="width:130px">${t('Emulator')}</th><th style="width:100px;text-align:right">${t('Size')}</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="note-line">${esc(coverNote)}<br>${S.lib.systems.map((s) => `${esc(s.short)}: ${esc(s.folder)} (${esc(s.extensions.join(' '))})`).join(' · ')}</p>`;
 }
 
@@ -427,7 +431,7 @@ function dsPreview(items) {
   const rects = boxes.map((b) => {
     const x = ox + b.x * k, y = oy + b.y * k, w = W * b.s * k, h = H * b.s * k, touch = b.id === 'touch';
     return `<rect x="${x + 1.5}" y="${y + 1.5}" width="${w - 3}" height="${h - 3}" fill="${touch ? 'var(--c)' : '#2A2A2C'}" fill-opacity="${touch ? 0.35 : 1}" stroke="${touch ? 'var(--c)' : '#6E6E6A'}" stroke-width="1.5"/>`
-      + `<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" fill="#F4F4F1" font-size="${Math.max(8, Math.min(12, w / 7)).toFixed(1)}" font-family="Plex Mono, monospace" font-weight="600">${touch ? 'TÁCTIL' : 'ARRIBA'}</text>`;
+      + `<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" fill="#F4F4F1" font-size="${Math.max(8, Math.min(12, w / 7)).toFixed(1)}" font-family="Plex Mono, monospace" font-weight="600">${touch ? t('TOUCH') : t('TOP')}</text>`;
   }).join('');
   return `<svg class="dsprev" viewBox="0 0 ${FW} ${FH}"><rect x=".5" y=".5" width="${FW - 1}" height="${FH - 1}" fill="#000" stroke="#3A3A3D"/>${rects}</svg>`;
 }
@@ -441,55 +445,62 @@ function sectionEmulators() {
   }
   const cards = groups.map((group) => {
     const s = group[0], e = s.emulator, count = group.reduce((n, x) => n + x.count, 0);
-    const bios = e.bios.required ? (e.bios.ok ? [e.bios.selected.replace(/\.bin$/i, ''), 'ok'] : ['Falta · cópiala a ' + e.bios.dir, 'bad']) : ['Libre, integrada', ''];
-    const rows = [['Versión', e.version || '—'], ['BIOS', ...bios]]
+    const bios = !e.bios.required ? [t('Free, built in'), '']
+      : !e.bios.ok ? [t('Missing · copy it to {folder}', { folder: e.bios.dir }), 'bad']
+      : [e.bios.auto ? t('Automatic, per region') : e.bios.selected.replace(/\.bin$/i, ''), 'ok'];
+    const rows = [[t('Version'), e.version || '—'], ['BIOS', ...bios]]
       .map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><span class="val ${cls || ''}">${esc(v)}</span></div>`).join('');
     const settings = e.settings ? e.settings.items.map((it) => {
       const opt = it.options.find((o) => o.value === it.value);
-      return `<button class="row act" data-act="emuset" data-sys="${s.id}" data-id="${it.id}"><span>${esc(it.label)}</span><span class="val"><span class="arr">‹</span> ${esc(opt ? opt.label : it.value)} <span class="arr">›</span></span></button>`;
+      return `<button class="row act" data-act="emuset" data-sys="${s.id}" data-id="${it.id}"><span>${esc(t(it.label))}</span><span class="val"><span class="arr">‹</span> ${esc(opt ? t(opt.label) : it.value)} <span class="arr">›</span></span></button>`;
     }).join('') : '';
     const preview = e.settings?.preview === 'ds' ? dsPreview(e.settings.items) : '';
-    return `<div class="card c" style="${sysStyle(s)}"><div class="top-line"><span class="eyebrow">${esc(group.map((x) => x.short).join(' · '))} · ${plural(count, 'juego', 'juegos')}</span>
-      <span class="badge ${e.installed ? 'ok' : 'bad'}">${e.installed ? 'INSTALADO' : 'NO INSTALADO'}</span></div>
-      <div class="card-head"><div><h2>${esc(e.name)}</h2><p>${esc(e.about || '')}</p></div>${preview}</div><div class="rows">${rows}</div>
-      ${settings ? `<div class="section-head"><span class="label">Ajustes</span><span class="note">Toca para cambiar</span></div><div class="rows">${settings}</div>` : ''}</div>`;
+    return `<div class="card c" style="${sysStyle(s)}"><div class="top-line"><span class="eyebrow">${esc(group.map((x) => x.short).join(' · '))} · ${tn(count, '{n} game', '{n} games')}</span>
+      <span class="badge ${e.installed ? 'ok' : 'bad'}">${e.installed ? t('INSTALLED') : t('NOT INSTALLED')}</span></div>
+      <div class="card-head"><div><h2>${esc(e.name)}</h2><p>${esc(e.about ? t(e.about) : '')}</p></div>${preview}</div><div class="rows">${rows}</div>
+      ${settings ? `<div class="section-head"><span class="label">${t('Settings')}</span><span class="note">${t('Tap to change')}</span></div><div class="rows">${settings}</div>` : ''}</div>`;
   }).join('');
   const combos = S.lib.systems.map((s) => [s.short, comboFor(s.id, 'quit')]).filter(([, c]) => c);
   const quits = new Set(combos.map(([, c]) => c)).size === 1 ? combos[0][1]
     : combos.map(([short, c]) => `${short}: ${c}`).join(' · ');
-  return `<div class="panel-head"><div><h1>Emuladores</h1><p>Qué programa abre cada sistema. Los ajustes se aplican al abrir el siguiente juego.</p></div></div>
+  const leave = quits ? t('To leave a game and come back here: {combo}, or hold three fingers on the screen for 2 seconds.', { combo: esc(quits) })
+    : t('To leave a game and come back here: hold three fingers on the screen for 2 seconds.');
+  return `<div class="panel-head"><div><h1>${t('Emulators')}</h1><p>${t('Which program opens each system. Settings apply when the next game opens.')}</p></div></div>
     <div class="cards">${cards}</div>
-    <p class="note-line">Para salir de un juego y volver aquí: ${quits ? `${esc(quits)}, o ` : ''}mantén tres dedos sobre la pantalla 2 segundos. Los botones de cada emulador se cambian en Controles.</p>`;
+    <p class="note-line">${leave} ${t("Each emulator's buttons are changed in Controls.")}</p>`;
 }
 
 // ── Controls: the console drawn from its technical drawing (millimetres) ──
 
-// id: [label printed on the console, legend side, anchor x and y in mm, description]
+// id: [label printed on the console, legend side, anchor x and y in mm, description (through t())]
 const CONTROLS = {
-  l2: ['L2', 'l', 32, -9.5, 'Gatillo izquierdo'],
-  l1: ['L1', 'l', 32, -2.5, 'Botón superior izquierdo'],
-  l3: ['L3', 'l', 28, 30, 'Clic del stick izquierdo'],
-  select: ['SELECT', 'l', 28, 51, 'Botón Select'],
-  up: ['↑', 'l', 28, 65.5, 'Cruceta arriba'],
-  left: ['←', 'l', 19.5, 74, 'Cruceta izquierda'],
-  right: ['→', 'l', 36.5, 74, 'Cruceta derecha'],
-  down: ['↓', 'l', 28, 82.5, 'Cruceta abajo'],
-  r2: ['R2', 'r', 218, -9.5, 'Gatillo derecho'],
-  r1: ['R1', 'r', 218, -2.5, 'Botón superior derecho'],
-  north: ['X', 'r', 222, 20, 'Botón de arriba'],
-  west: ['Y', 'r', 212, 30, 'Botón de la izquierda'],
-  east: ['A', 'r', 232, 30, 'Botón de la derecha'],
-  south: ['B', 'r', 222, 40, 'Botón de abajo'],
-  start: ['START', 'r', 222, 51, 'Botón Start'],
-  r3: ['R3', 'r', 222, 74, 'Clic del stick derecho'],
-  home: ['★', 'r', 222, 96, 'Botón especial'],
+  l2: ['L2', 'l', 32, -9.5, 'Left trigger'],
+  l1: ['L1', 'l', 32, -2.5, 'Left shoulder button'],
+  l3: ['L3', 'l', 28, 30, 'Left stick click'],
+  select: ['SELECT', 'l', 28, 51, 'Select button'],
+  up: ['↑', 'l', 28, 65.5, 'D-pad up'],
+  left: ['←', 'l', 19.5, 74, 'D-pad left'],
+  right: ['→', 'l', 36.5, 74, 'D-pad right'],
+  down: ['↓', 'l', 28, 82.5, 'D-pad down'],
+  r2: ['R2', 'r', 218, -9.5, 'Right trigger'],
+  r1: ['R1', 'r', 218, -2.5, 'Right shoulder button'],
+  north: ['X', 'r', 222, 20, 'Top button'],
+  west: ['Y', 'r', 212, 30, 'Left button'],
+  east: ['A', 'r', 232, 30, 'Right button'],
+  south: ['B', 'r', 222, 40, 'Bottom button'],
+  start: ['START', 'r', 222, 51, 'Start button'],
+  r3: ['R3', 'r', 222, 74, 'Right stick click'],
+  home: ['★', 'r', 222, 96, 'Special button'],
 };
 const DIAGRAM = { w: 920, h: 300, k: 1.9, ox: 222.5, oy: 50 };
 const mmX = (x) => DIAGRAM.ox + x * DIAGRAM.k;
 const mmY = (y) => DIAGRAM.oy + y * DIAGRAM.k;
 
 const controlSystem = () => S.controls?.systems.find((s) => s.id === S.ctab) || S.controls?.systems[0];
-const actionLabel = (sys, id) => (id ? (sys.buttons.find((b) => b.id === id) || sys.specials.find((b) => b.id === id))?.label || id : null);
+const actionLabel = (sys, id) => {
+  const label = id ? (sys.buttons.find((b) => b.id === id) || sys.specials.find((b) => b.id === id))?.label : null;
+  return label ? t(label) : id || null;
+};
 
 function comboFor(systemId, action) {
   const sys = S.controls?.systems.find((s) => s.id === systemId);
@@ -531,7 +542,7 @@ function controlLegend(sys) {
       const [lx, ex] = side === 'l' ? [204, 214] : [716, 706];
       lines += `<polyline class="lead" data-lead="${id}" points="${lx},${y} ${ex},${y} ${mmX(ax)},${mmY(ay)}"/>`;
       const actionId = sys.map.buttons[id];
-      const action = id === 'home' ? 'Especial' : actionLabel(sys, actionId);
+      const action = id === 'home' ? t('Special') : actionLabel(sys, actionId);
       const cls = id === 'home' || sys.specials.some((s) => s.id === actionId) ? 'sp' : action ? '' : 'none';
       labels += `<button class="ctl-label ${side}${S.ctlEdit === id ? ' sel' : ''}" data-act="ctl" data-id="${id}" style="top:${y - 14}px">
         <span class="k">${esc(label)}</span><b class="${cls}">${esc(action || '—')}</b></button>`;
@@ -541,29 +552,29 @@ function controlLegend(sys) {
 }
 
 function padNameText(pad) {
-  return pad ? `${pad.id.replace(/\s*\(.*$/, '')} · sus botones se iluminan aquí` : 'Sin mando: al conectarlo, sus botones se iluminan aquí';
+  return pad ? t('{gamepad} · its buttons light up here', { gamepad: pad.id.replace(/\s*\(.*$/, '') }) : t('No gamepad: connect one and its buttons light up here');
 }
 
 function sectionControls() {
-  const tabs = [...(S.controls?.systems || []).map((s) => [s.id, s.short, s.color]), ['touch', 'Táctil']]
+  const tabs = [...(S.controls?.systems || []).map((s) => [s.id, s.short, s.color]), ['touch', t('Touch')]]
     .map(([id, label, color]) => `<button class="tab${S.ctab === id ? ' on' : ''}" data-act="ctab" data-id="${id}"${color ? ` style="--c:${color};--ink:${ink(color)}"` : ''}>${color ? '<i class="dot"></i>' : ''}${esc(label.toUpperCase())}</button>`).join('');
   if (S.ctab === 'touch') {
-    return `<div class="panel-head"><div><h1>Controles</h1><p>Prueba de la pantalla táctil.</p></div><div class="btns tabs">${tabs}</div></div>
-      <div class="section-head"><span class="label">Pantalla táctil · prueba</span><span class="note" id="tcount">Toca con uno o varios dedos</span></div>
-      <div class="touchpad tall" id="touchpad"><div class="hint-text">TOCA AQUÍ</div></div>`;
+    return `<div class="panel-head"><div><h1>${t('Controls')}</h1><p>${t('Touch screen test.')}</p></div><div class="btns tabs">${tabs}</div></div>
+      <div class="section-head"><span class="label">${t('Touch screen · test')}</span><span class="note" id="tcount">${t('Touch with one or more fingers')}</span></div>
+      <div class="touchpad tall" id="touchpad"><div class="hint-text">${t('TOUCH HERE')}</div></div>`;
   }
   const sys = controlSystem();
   if (!sys) return loading;
   const { lines, labels } = controlLegend(sys);
   const combos = Object.keys(CONTROLS).filter((id) => sys.map.combos[id]).map((id) =>
     `<button class="combo" data-act="ctl" data-id="${id}"><span class="kbd">★ + ${esc(CONTROLS[id][0])}</span><span>${esc(actionLabel(sys, sys.map.combos[id]))}</span></button>`).join('');
-  const reset = S.confirm === 'reset' ? '¿Restablecer?' : 'Restablecer';
-  return `<div class="panel-head"><div><h1>Controles</h1><p id="padname">${esc(padNameText(null))}</p></div>
+  const reset = S.confirm === 'reset' ? t('Restore defaults?') : t('Restore defaults');
+  return `<div class="panel-head"><div><h1>${t('Controls')}</h1><p id="padname">${esc(padNameText(null))}</p></div>
     <div class="btns"><div class="tabs">${tabs}</div><button class="btn small" data-act="ctlReset">${reset}</button></div></div>
     <div class="ctl-wrap" style="--c:${sys.color}"><svg class="dev" viewBox="0 0 ${DIAGRAM.w} ${DIAGRAM.h}">${lines}${deviceSVG()}</svg>${labels}</div>
     <div class="padraw" id="padraw"></div>
-    <div class="section-head"><span class="label">Con el botón especial ★</span><span class="note">Mantén ★ y pulsa el otro botón · toca uno para cambiarlo</span></div>
-    <div class="combo-grid" style="--c:${sys.color}">${combos || '<span class="note-line">Sin combinaciones.</span>'}</div>`;
+    <div class="section-head"><span class="label">${t('With the special button ★')}</span><span class="note">${t('Hold ★ and press the other button · tap one to change it')}</span></div>
+    <div class="combo-grid" style="--c:${sys.color}">${combos || `<span class="note-line">${t('No combinations.')}</span>`}</div>`;
 }
 
 function controlSheet() {
@@ -572,17 +583,17 @@ function controlSheet() {
   const sys = controlSystem();
   const [label, , , , desc] = CONTROLS[id];
   const head = `<div class="sheet-head"><div><span class="eyebrow"><span class="c">${esc(sys.short)}</span> · ${esc(sys.emulator)}</span>
-    <h2>${esc(label)} · ${esc(desc)}</h2></div><button class="text-btn" data-act="ctlClose">CERRAR</button></div>`;
+    <h2>${esc(label)} · ${esc(t(desc))}</h2></div><button class="text-btn" data-act="ctlClose">${t('CLOSE')}</button></div>`;
   let body;
   if (id === 'home') {
-    body = '<p class="sheet-note">★ es el botón especial: mantenlo pulsado y pulsa otro botón para las acciones especiales de cada emulador (cerrar la tapa de la DS, guardar partida…). Por eso no se puede reasignar.</p>';
+    body = `<p class="sheet-note">${t('★ is the special button: hold it and press another button for each emulator\'s special actions (closing the DS lid, saving…). That is why it cannot be reassigned.')}</p>`;
   } else {
     const opt = (slot, value, text, sp) => `<button class="opt${(sys.map[slot][id] || '') === value ? ' on' : ''}${sp ? ' sp' : ''}" data-act="ctlSet" data-slot="${slot}" data-value="${value}">${esc(text)}</button>`;
-    body = `<div class="label">Al pulsarlo</div>
-      <div class="opts">${opt('buttons', '', 'Nada')}${sys.buttons.map((b) => opt('buttons', b.id, b.label)).join('')}${sys.specials.map((s) => opt('buttons', s.id, `★ ${s.label}`, true)).join('')}</div>
-      <div class="label">Con ★ + ${esc(label)}</div>
-      <div class="opts">${opt('combos', '', 'Nada')}${sys.specials.map((s) => opt('combos', s.id, s.label, true)).join('')}</div>
-      ${sys.input !== 'keyboard' ? `<p class="sheet-note">${esc(sys.emulator)} lee el mando directamente: al usar una combinación, este botón también llega al juego.</p>` : ''}`;
+    body = `<div class="label">${t('When pressed')}</div>
+      <div class="opts">${opt('buttons', '', t('Nothing'))}${sys.buttons.map((b) => opt('buttons', b.id, t(b.label))).join('')}${sys.specials.map((s) => opt('buttons', s.id, `★ ${t(s.label)}`, true)).join('')}</div>
+      <div class="label">${t('With ★ + {button}', { button: esc(label) })}</div>
+      <div class="opts">${opt('combos', '', t('Nothing'))}${sys.specials.map((s) => opt('combos', s.id, t(s.label), true)).join('')}</div>
+      ${sys.input !== 'keyboard' ? `<p class="sheet-note">${t('{emulator} reads the gamepad directly: when you use a combination, this button also reaches the game.', { emulator: esc(sys.emulator) })}</p>` : ''}`;
   }
   return `<div class="sheet" style="--c:${sys.color}"><div class="sheet-panel">${head}${body}</div></div>`;
 }
@@ -596,75 +607,81 @@ function sectionDisplay() {
   const b = S.sys?.brightness;
   const p = b ? Math.round(b.value / b.max * 100) : 0;
   const bright = b
-    ? `<div class="row" style="border:0;padding:0"><span>Brillo</span><span class="val" id="brval">${p} %</span></div>
+    ? `<div class="row" style="border:0;padding:0"><span>${t('Brightness')}</span><span class="val" id="brval">${p} %</span></div>
        <input class="range" id="bright" type="range" min="1" max="${b.max}" value="${b.value}" style="--p:${p}%">`
-    : '<p class="note-line">Esta pantalla no expone control de brillo.</p>';
-  return `<div class="panel-head"><div><h1>Pantalla y sonido</h1><p>Los cambios se aplican al momento.</p></div></div>
+    : `<p class="note-line">${t('This screen has no brightness control.')}</p>`;
+  return `<div class="panel-head"><div><h1>${t('Display and sound')}</h1><p>${t('Changes apply right away.')}</p></div></div>
     <div class="card">${bright}</div>
-    <div class="section-head"><span class="label">Pantalla</span></div>
+    <div class="section-head"><span class="label">${t('Screen')}</span></div>
     <div class="rows">
-      <div class="row"><span>Resolución</span><span class="val">${screen.width} × ${screen.height}</span></div>
-      <div class="row"><span>Orientación</span><span class="val">Horizontal · girada 90°</span></div>
-      <div class="row"><span>Táctil</span><span class="val">Nativo, multitáctil</span></div>
+      <div class="row"><span>${t('Resolution')}</span><span class="val">${screen.width} × ${screen.height}</span></div>
+      <div class="row"><span>${t('Orientation')}</span><span class="val">${t('Landscape · rotated 90°')}</span></div>
+      <div class="row"><span>${t('Touch')}</span><span class="val">${t('Native, multi-touch')}</span></div>
     </div>
-    <div class="section-head"><span class="label">Sonido</span></div>
-    <div class="rows"><div class="row"><span>Salida</span><span class="val ${S.sys?.audio ? '' : 'warn'}">${esc(S.sys?.audio || 'Ninguna')}</span></div></div>
-    ${S.sys?.audio ? '' : '<p class="note-line">La Pi 5 no tiene salida de audio analógica: el sonido sale por HDMI, USB o Bluetooth.</p>'}`;
+    <div class="section-head"><span class="label">${t('Sound')}</span></div>
+    <div class="rows"><div class="row"><span>${t('Output')}</span><span class="val ${S.sys?.audio ? '' : 'warn'}">${esc(S.sys?.audio || t('None'))}</span></div></div>
+    ${S.sys?.audio ? '' : `<p class="note-line">${t('The Pi 5 has no analog audio output: sound goes out through HDMI, USB or Bluetooth.')}</p>`}`;
 }
 
 function sectionPower() {
   const b = S.status?.battery;
-  const t = S.sys?.throttled;
+  const th = S.sys?.throttled;
   const temp = S.status?.temp;
   let card;
   if (b) {
     const lvl = levelColor(b.percent);
     const on = Math.round(b.percent / 100 * 24);
-    const state = { charging: ['Cargando', true], full: ['Cargada', true], discharging: ['Sin cargador', false] }[b.state];
-    const [leftLabel, left] = b.state === 'full' ? ['Batería', 'Llena']
-      : b.state === 'discharging' ? ['Queda aprox.', b.minutes == null ? 'Calculando…' : duration(b.minutes * 60)]
-      : b.minutes == null ? ['Cargador', 'Enchufado'] : ['Carga completa en', duration(b.minutes * 60)];
+    const state = { charging: [t('Charging'), true], full: [t('Charged'), true], discharging: [t('On battery'), false] }[b.state];
+    const [leftLabel, left] = b.state === 'full' ? [t('Battery'), t('Full')]
+      : b.state === 'discharging' ? [t('About left'), b.minutes == null ? t('Calculating…') : duration(b.minutes * 60)]
+      : b.minutes == null ? [t('Charger'), t('Plugged in')] : [t('Full charge in'), duration(b.minutes * 60)];
     card = `<div class="battery-card" style="--lvl:${lvl}">
-      <div style="display:flex;justify-content:space-between"><span class="eyebrow">Energía · batería</span><span class="pill${state[1] ? ' on' : ''}" style="color:${state[1] ? 'var(--warn)' : 'var(--fg)'}"><i class="d"></i>${state[0].toUpperCase()}</span></div>
+      <div style="display:flex;justify-content:space-between"><span class="eyebrow">${t('Power · battery')}</span><span class="pill${state[1] ? ' on' : ''}" style="color:${state[1] ? 'var(--warn)' : 'var(--fg)'}"><i class="d"></i>${state[0].toUpperCase()}</span></div>
       <div style="display:flex;margin-top:18px"><div class="big"><b>${b.percent}</b><sup>%</sup></div>
       <div class="side-info"><div class="k">${leftLabel}</div><div class="v">${esc(left)}</div><div class="k">${nf1.format(b.rate)} %/h · ${nf1.format(b.voltage)} V</div></div></div>
       <div class="segs">${Array.from({ length: 24 }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div></div>`;
   } else {
-    card = '<div class="battery-card"><span class="eyebrow">Energía · batería</span><div class="empty" style="height:180px"><b>No se detecta la batería</b>El medidor del X1203 no responde en el bus I2C (dirección 0x36).</div></div>';
+    card = `<div class="battery-card"><span class="eyebrow">${t('Power · battery')}</span><div class="empty" style="height:180px"><b>${t('No battery detected')}</b>${t('The X1203 fuel gauge does not answer on the I2C bus (address 0x36).')}</div></div>`;
   }
-  const warn = t ? (t.undervoltage ? ['Bajo voltaje ahora', 'bad'] : t.undervoltage_since_boot ? ['Hubo bajo voltaje', 'warn'] : ['Sin avisos', 'ok']) : ['—', ''];
+  const warn = th ? (th.undervoltage ? [t('Undervoltage now'), 'bad'] : th.undervoltage_since_boot ? [t('There was undervoltage'), 'warn'] : [t('No warnings'), 'ok']) : ['—', ''];
   const rows = [
-    ['Placa', b?.board || '—'],
-    ['Cargador', b ? (b.external ? 'Conectado' : 'Desconectado') : '—', b?.external ? 'ok' : ''],
-    ['Temperatura CPU', temp != null ? `${temp} °C` : '—', temp >= 75 ? 'bad' : temp >= 65 ? 'warn' : ''],
-    ['Alimentación', ...warn],
+    [t('Board'), b?.board || '—'],
+    [t('Charger'), b ? (b.external ? t('Connected') : t('Disconnected')) : '—', b?.external ? 'ok' : ''],
+    [t('CPU temperature'), temp != null ? `${temp} °C` : '—', temp >= 75 ? 'bad' : temp >= 65 ? 'warn' : ''],
+    [t('Power supply'), ...warn],
   ].map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><span class="val ${cls || ''}">${esc(v)}</span></div>`).join('');
   const confirm = (a) => S.confirm === a;
   return `<div class="grid2">${card}<div class="card" style="padding:8px 20px"><div class="rows" style="border:0">${rows}</div></div></div>
-    <div class="section-head"><span class="label">Apagado</span><span class="note">${S.confirm ? 'Pulsa otra vez para confirmar' : ''}</span></div>
-    <div style="display:flex;gap:12px"><button class="btn${confirm('poweroff') ? ' primary' : ''}" data-act="power" data-id="poweroff">${confirm('poweroff') ? '¿Apagar?' : 'Apagar consola'}</button>
-    <button class="btn${confirm('reboot') ? ' primary' : ''}" data-act="power" data-id="reboot">${confirm('reboot') ? '¿Reiniciar?' : 'Reiniciar'}</button></div>`;
+    <div class="section-head"><span class="label">${t('Shutdown')}</span><span class="note">${S.confirm ? t('Press again to confirm') : ''}</span></div>
+    <div style="display:flex;gap:12px"><button class="btn${confirm('poweroff') ? ' primary' : ''}" data-act="power" data-id="poweroff">${confirm('poweroff') ? t('Power off?') : t('Power off the console')}</button>
+    <button class="btn${confirm('reboot') ? ' primary' : ''}" data-act="power" data-id="reboot">${confirm('reboot') ? t('Restart?') : t('Restart')}</button></div>`;
 }
 
 function sectionSystem() {
   const y = S.sys;
-  if (!y) return '<p class="note-line">Cargando…</p>';
+  if (!y) return loading;
   const n = y.network;
-  const addr = Object.entries(n.addresses).map(([k, v]) => `${k} ${v}`).join(' · ') || 'Sin dirección';
+  const addr = Object.entries(n.addresses).map(([k, v]) => `${k} ${v}`).join(' · ') || t('No address');
   const rows = [
-    ['Modelo', y.model],
-    ['Sistema', y.os],
-    ['Núcleo', y.kernel],
-    ['Encendida desde hace', uptime(y.uptime)],
-    ['Almacenamiento', `${bytes(y.disk.free)} libres de ${bytes(y.disk.total)}`],
-    ['Memoria', `${bytes(y.memory.available)} libres de ${bytes(y.memory.total)}`],
-    ['Red', addr, 'plain'],
-    ['Internet', n.online ? 'Conectada' : 'Sin conexión', n.online ? 'ok' : 'warn'],
-    ['Hora', y.clock_synced ? 'Sincronizada' : 'Sin sincronizar', y.clock_synced ? 'ok' : 'warn'],
-    ['Interfaz', `PAIStation ${y.version} · prototipo`],
+    [t('Model'), y.model],
+    [t('System'), y.os],
+    [t('Kernel'), y.kernel],
+    [t('Up for'), uptime(y.uptime)],
+    [t('Storage'), t('{free} free of {total}', { free: bytes(y.disk.free), total: bytes(y.disk.total) })],
+    [t('Memory'), t('{free} free of {total}', { free: bytes(y.memory.available), total: bytes(y.memory.total) })],
+    [t('Network'), addr, 'plain'],
+    ['Internet', n.online ? t('Online') : t('Offline'), n.online ? 'ok' : 'warn'],
+    [t('Time'), y.clock_synced ? t('Synchronized') : t('Not synchronized'), y.clock_synced ? 'ok' : 'warn'],
+    [t('Interface'), t('PAIStation {version} · prototype', { version: y.version })],
   ].map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><span class="val ${cls || ''}">${esc(v)}</span></div>`).join('');
-  return `<div class="panel-head"><div><h1>Sistema</h1><p>${esc(y.hostname)}</p></div>
-    <div class="btns"><button class="btn small" data-act="reload">Recargar interfaz</button><button class="btn small" data-act="power" data-id="desktop">${S.confirm === 'desktop' ? '¿Salir al escritorio?' : 'Salir al escritorio'}</button></div></div>
+  return `<div class="panel-head"><div><h1>${t('System')}</h1><p>${esc(y.hostname)}</p></div>
+    <div class="btns"><button class="btn small" data-act="reload">${t('Reload interface')}</button><button class="btn small" data-act="power" data-id="desktop">${S.confirm === 'desktop' ? t('Exit to desktop?') : t('Exit to desktop')}</button></div></div>
+    <div class="rows">${rows}</div>`;
+}
+
+function sectionLanguage() {
+  const rows = Object.entries(LANGS).map(([id, name]) => `<button class="row act big" data-act="language" data-id="${id}"><span>${esc(name)}</span><i class="toggle${id === LANG ? ' on' : ''}"></i></button>`).join('');
+  return `<div class="panel-head"><div><h1>${t('Language')}</h1><p>${t('For the console, the upload page and the phone gamepad.')}</p></div></div>
     <div class="rows">${rows}</div>`;
 }
 
@@ -677,32 +694,32 @@ function signalBars(signal) {
 }
 
 function securityLabel(sec) {
-  if (!sec) return 'Abierta';
-  if (/802\.1X/.test(sec)) return 'Usuario y contraseña';
+  if (!sec) return t('Open');
+  if (/802\.1X/.test(sec)) return t('User and password');
   if (/WEP/.test(sec)) return 'WEP';
-  return 'Contraseña';
+  return t('Password');
 }
 
-const loading = '<p class="note-line">Cargando…</p>';
+const loading = `<p class="note-line">${t('Loading…')}</p>`;
 
 function sectionWifi() {
   const w = S.wifi;
   if (!w) return loading;
-  const conn = { full: ['Con internet', 'ok'], portal: ['Pide iniciar sesión en una web', 'warn'], limited: ['Sin internet', 'warn'], none: ['Sin red', 'warn'] }[w.connectivity];
-  const sub = !w.enabled ? 'El Wi-Fi está apagado.' : w.current ? `Conectada a ${w.current.ssid}${w.address ? ` · ${w.address}` : ''}` : 'Sin conectar a ninguna red.';
+  const conn = { full: [t('Internet access'), 'ok'], portal: [t('Asks you to sign in on a web page'), 'warn'], limited: [t('No internet'), 'warn'], none: [t('No network'), 'warn'] }[w.connectivity];
+  const sub = !w.enabled ? t('Wi-Fi is off.') : w.current ? t('Connected to {network}', { network: w.current.ssid }) + (w.address ? ` · ${w.address}` : '') : t('Not connected to any network.');
   let banner = '';
-  if (w.job?.running) banner = `<div class="banner">Conectando a «${esc(w.job.ssid)}»…</div>`;
+  if (w.job?.running) banner = `<div class="banner">${t('Connecting to «{network}»…', { network: esc(w.job.ssid) })}</div>`;
   else if (w.job && !w.job.ok) banner = `<div class="banner bad">${esc(w.job.error)}</div>`;
-  const current = w.current ? `<div class="card wifi-now"><div><span class="eyebrow">Red actual</span><h2>${esc(w.current.ssid)}</h2>
+  const current = w.current ? `<div class="card wifi-now"><div><span class="eyebrow">${t('Current network')}</span><h2>${esc(w.current.ssid)}</h2>
       <span class="val ${conn?.[1] || ''}">${esc(conn?.[0] || '')}</span></div>
-      <div class="btns"><button class="btn small" data-act="wifiDisconnect">Desconectar</button><button class="btn small" data-act="wifiForget" data-ssid="${esc(w.current.ssid)}">${S.confirm === 'forget' ? '¿Olvidar?' : 'Olvidar red'}</button></div></div>` : '';
+      <div class="btns"><button class="btn small" data-act="wifiDisconnect">${t('Disconnect')}</button><button class="btn small" data-act="wifiForget" data-ssid="${esc(w.current.ssid)}">${S.confirm === 'forget' ? t('Forget?') : t('Forget network')}</button></div></div>` : '';
   const nets = w.networks.filter((n) => !n.active).map((n) => `<button class="row act net" data-act="wifiNet" data-ssid="${esc(n.ssid)}">
-      <span class="net-name">${signalBars(n.signal)}${esc(n.ssid)}${n.known ? '<span class="badge">GUARDADA</span>' : ''}</span>
+      <span class="net-name">${signalBars(n.signal)}${esc(n.ssid)}${n.known ? `<span class="badge">${t('SAVED')}</span>` : ''}</span>
       <span class="val">${esc(securityLabel(n.security))}</span></button>`).join('');
-  const list = w.enabled ? `<div class="section-head"><span class="label">Redes disponibles</span><span class="note">${w.scanning ? 'Buscando…' : 'Toca una red para conectarte'}</span></div>
-    <div class="rows">${nets}<button class="row act" data-act="wifiOther"><span>Otra red…</span><span class="val">Red oculta</span></button></div>` : '';
+  const list = w.enabled ? `<div class="section-head"><span class="label">${t('Available networks')}</span><span class="note">${w.scanning ? t('Searching…') : t('Tap a network to connect')}</span></div>
+    <div class="rows">${nets}<button class="row act" data-act="wifiOther"><span>${t('Other network…')}</span><span class="val">${t('Hidden network')}</span></button></div>` : '';
   return `<div class="panel-head"><div><h1>Wi-Fi</h1><p>${esc(sub)}</p></div>
-    <div class="btns">${w.enabled ? '<button class="btn small" data-act="wifiScan">Buscar redes</button>' : ''}<button class="btn small${w.enabled ? '' : ' light'}" data-act="wifiRadio">${w.enabled ? 'Apagar Wi-Fi' : 'Encender Wi-Fi'}</button></div></div>
+    <div class="btns">${w.enabled ? `<button class="btn small" data-act="wifiScan">${t('Look for networks')}</button>` : ''}<button class="btn small${w.enabled ? '' : ' light'}" data-act="wifiRadio">${w.enabled ? t('Turn Wi-Fi off') : t('Turn Wi-Fi on')}</button></div></div>
     ${banner}${current}${list}`;
 }
 
@@ -710,70 +727,72 @@ function sectionSsh() {
   const x = S.ssh;
   if (!x) return loading;
   const on = x.enabled && x.active;
-  const where = [...Object.entries(x.addresses).map(([iface, ip]) => [iface === 'wlan0' ? 'Wi-Fi' : iface === 'eth0' ? 'Cable' : iface, ip]), ['Por nombre', `${x.hostname}.local`]];
-  const how = on ? `<div class="section-head"><span class="label">Cómo conectarse</span><span class="note">Desde un PC en la misma red</span></div>
+  const where = [...Object.entries(x.addresses).map(([iface, ip]) => [/^wl/.test(iface) ? 'Wi-Fi' : /^(eth|en)/.test(iface) ? t('Cable') : iface, ip]), [t('By name'), `${x.hostname}.local`]];
+  const how = on ? `<div class="section-head"><span class="label">${t('How to connect')}</span><span class="note">${t('From a PC on the same network')}</span></div>
     <div class="card cmds">${where.map(([k, host]) => `<div class="cmd"><span class="k">${esc(k)}</span><code>ssh ${esc(x.user)}@${esc(host)}</code></div>`).join('')}</div>
-    <p class="note-line">Usuario: ${esc(x.user)}. La contraseña es la del usuario de la consola: cámbiala con «passwd» si la conectas a redes compartidas.</p>`
-    : '<p class="note-line">SSH está desactivado: nadie puede entrar en la consola por la red. Actívalo para instalar emuladores o revisar la consola sin abrir la carcasa.</p>';
-  return `<div class="panel-head"><div><h1>Acceso SSH</h1><p>Mantenimiento remoto: instalar emuladores, copiar archivos, ver registros.</p></div></div>
-    <div class="rows"><button class="row act big" data-act="sshToggle"><span>Permitir conexiones SSH${S.confirm === 'ssh-off' ? ' · <b class="warn-text">toca otra vez para desactivar</b>' : ''}</span><i class="toggle${on ? ' on' : ''}"></i></button></div>
+    <p class="note-line">${t("User: {user}. The password is the console user's: change it with «passwd» if you connect the console to shared networks.", { user: esc(x.user) })}</p>`
+    : `<p class="note-line">${t('SSH is off: nobody can get into the console over the network. Turn it on to install emulators or check the console without opening the case.')}</p>`;
+  return `<div class="panel-head"><div><h1>${t('SSH access')}</h1><p>${t('Remote maintenance: install emulators, copy files, read logs.')}</p></div></div>
+    <div class="rows"><button class="row act big" data-act="sshToggle"><span>${t('Allow SSH connections')}${S.confirm === 'ssh-off' ? ` · <b class="warn-text">${t('tap again to turn it off')}</b>` : ''}</span><i class="toggle${on ? ' on' : ''}"></i></button></div>
     ${how}`;
 }
+
+const offline = () => `<div class="banner bad">${t('The console is not connected to any network.')} <button class="link" data-act="section" data-id="wifi">${t('Connect to a Wi-Fi network')}</button></div>`;
 
 function sectionUpload() {
   const u = S.upload;
   if (!u) return loading;
-  const formats = S.lib.systems.map((s) => `${s.short} ${s.extensions.join(' ')}`).join(' · ') + ` · también ${u.archives.join(' ')}`;
+  const formats = S.lib.systems.map((s) => `${s.short} ${s.extensions.join(' ')}`).join(' · ') + ' · ' + t('also {formats}', { formats: u.archives.join(' ') });
   const networked = u.urls.length > 1;
-  const states = { receiving: 'Recibiendo', extracting: 'Descomprimiendo', done: 'Añadido', error: 'Error' };
+  const states = { receiving: t('Receiving'), extracting: t('Extracting'), done: t('Added'), error: t('Error') };
   const jobs = u.jobs.map((j) => {
     const p = j.size ? Math.round(j.received / j.size * 100) : 0;
     const s = sysOf(j.system);
-    const text = j.state === 'receiving' ? `${p} % · ${bytes(j.received)} de ${bytes(j.size)}` : j.state === 'error' ? j.error : j.state === 'done' ? (j.added || []).join(', ') : states[j.state];
+    const text = j.state === 'receiving' ? t('{percent} % · {received} of {size}', { percent: p, received: bytes(j.received), size: bytes(j.size) }) : j.state === 'error' ? j.error : j.state === 'done' ? (j.added || []).join(', ') : states[j.state];
     return `<div class="job ${j.state}"><div class="job-top"><span>${s ? `<span class="syschip" style="${sysStyle(s)}">${esc(s.short)}</span>` : ''}${esc(j.name)}</span><span class="val">${esc(states[j.state])}</span></div>
       <div class="job-bar"><i style="width:${j.state === 'receiving' ? p : 100}%"></i></div><div class="job-text">${esc(text)}</div></div>`;
   }).join('');
-  const toggle = `<div class="rows"><button class="row act big" data-act="uploadToggle"><span>Recibir juegos por la red</span><i class="toggle${u.enabled ? ' on' : ''}"></i></button></div>`;
+  const toggle = `<div class="rows"><button class="row act big" data-act="uploadToggle"><span>${t('Receive games over the network')}</span><i class="toggle${u.enabled ? ' on' : ''}"></i></button></div>`;
   if (!u.enabled) {
-    return `<div class="panel-head"><div><h1>Subir juegos</h1><p>Desde un móvil o un PC conectado a la misma red que la consola.</p></div></div>${toggle}
-      <p class="note-line">Al activarlo, la consola muestra una dirección web y un PIN. Ábrela en el móvil o el PC, elige los juegos y aparecerán solos en la biblioteca.<br>${esc(formats)}</p>${jobs ? `<div class="section-head"><span class="label">Últimas subidas</span></div>${jobs}` : ''}`;
+    return `<div class="panel-head"><div><h1>${t('Upload games')}</h1><p>${t('From a phone or a PC on the same network as the console.')}</p></div></div>${toggle}
+      <p class="note-line">${t('When it is on, the console shows a web address and a PIN. Open it on the phone or the PC, choose the games and they will appear in the library by themselves.')}<br>${esc(formats)}</p>${jobs ? `<div class="section-head"><span class="label">${t('Latest uploads')}</span></div>${jobs}` : ''}`;
   }
-  return `<div class="panel-head"><div><h1>Subir juegos</h1><p>${bytes(u.free)} libres en la consola.</p></div></div>${toggle}
-    ${networked ? '' : '<div class="banner bad">La consola no está conectada a ninguna red. <button class="link" data-act="section" data-id="wifi">Conectar a una Wi-Fi</button></div>'}
+  return `<div class="panel-head"><div><h1>${t('Upload games')}</h1><p>${t('{free} free on the console.', { free: bytes(u.free) })}</p></div></div>${toggle}
+    ${networked ? '' : offline()}
     <div class="upload-grid">
-      <div><span class="label">Abre en el navegador</span><div class="url">${esc(u.urls[0].replace('http://', ''))}</div>
+      <div><span class="label">${t('Open in the browser')}</span><div class="url">${esc(u.urls[0].replace('http://', ''))}</div>
         <div class="url-alt">${u.urls.slice(1).map((x) => esc(x.replace('http://', ''))).join('<br>')}</div>
         <span class="label">PIN</span><div class="pin">${esc(u.pin)}</div></div>
-      ${u.qr ? `<div class="qr">${u.qr}<span>Escanea con el móvil</span></div>` : ''}
+      ${u.qr ? `<div class="qr">${u.qr}<span>${t('Scan it with your phone')}</span></div>` : ''}
     </div>
     <p class="note-line">${esc(formats)}</p>
-    ${jobs ? `<div class="section-head"><span class="label">Subidas</span></div>${jobs}` : ''}`;
+    ${jobs ? `<div class="section-head"><span class="label">${t('Uploads')}</span></div>${jobs}` : ''}`;
 }
 
 function sectionRemote() {
   const r = S.remote;
   if (!r) return loading;
-  const head = `<div class="panel-head"><div><h1>Mando remoto</h1><p>El móvil como mando, por la Wi-Fi. Hasta 4 a la vez.</p></div></div>
-    <div class="rows"><button class="row act big" data-act="remoteToggle"><span>Usar el móvil como mando</span><i class="toggle${r.enabled ? ' on' : ''}"></i></button></div>`;
+  const head = `<div class="panel-head"><div><h1>${t('Remote gamepad')}</h1><p>${t('Your phone as a gamepad, over Wi-Fi. Up to 4 at once.')}</p></div></div>
+    <div class="rows"><button class="row act big" data-act="remoteToggle"><span>${t('Use your phone as a gamepad')}</span><i class="toggle${r.enabled ? ' on' : ''}"></i></button></div>`;
   if (!r.enabled) {
-    return `${head}<p class="note-line">Al activarlo, la consola muestra un código QR. Escanéalo con un móvil conectado a la misma Wi-Fi, gíralo en horizontal y tendrás un mando táctil completo: cruceta, sticks, A B X Y, gatillos, SELECT, START y ★.<br>La primera vez pide el PIN; después el móvil se conecta solo. Se mantiene activado al reiniciar la consola.</p>`;
+    return `${head}<p class="note-line">${t('When it is on, the console shows a QR code. Scan it with a phone on the same Wi-Fi, turn it sideways and you get a full touch gamepad: D-pad, sticks, A B X Y, triggers, SELECT, START and ★.')}<br>${t('The first time it asks for the PIN; after that the phone connects by itself. It stays on when the console restarts.')}</p>`;
   }
   const networked = r.urls.length > 1;
-  const phones = r.phones.map((p) => `<div class="row"><span class="phone-row"><span class="syschip" style="--c:var(--accent);--ink:var(--accent-ink)">MANDO ${p.slot}</span>${esc(p.name)}</span>
-    <span class="val ${p.rtt == null ? '' : p.rtt < 30 ? 'ok' : p.rtt < 80 ? 'warn' : 'bad'}">${p.rtt == null ? 'Conectado' : `${p.rtt} ms`}</span></div>`).join('');
-  const forget = S.confirm === 'forget' ? '¿Olvidar todos?' : 'Olvidar móviles';
+  const phones = r.phones.map((p) => `<div class="row"><span class="phone-row"><span class="syschip" style="--c:var(--accent);--ink:var(--accent-ink)">${t('GAMEPAD {n}', { n: p.slot })}</span>${esc(p.name)}</span>
+    <span class="val ${p.rtt == null ? '' : p.rtt < 30 ? 'ok' : p.rtt < 80 ? 'warn' : 'bad'}">${p.rtt == null ? t('Connected') : `${p.rtt} ms`}</span></div>`).join('');
+  const forget = S.confirm === 'forget' ? t('Forget all?') : t('Forget phones');
   return `${head}
-    ${networked ? '' : '<div class="banner bad">La consola no está conectada a ninguna red. <button class="link" data-act="section" data-id="wifi">Conectar a una Wi-Fi</button></div>'}
+    ${networked ? '' : offline()}
     <div class="upload-grid">
-      <div><span class="label">Abre en el móvil</span><div class="url">${esc(r.urls[0].replace('http://', ''))}</div>
+      <div><span class="label">${t('Open on your phone')}</span><div class="url">${esc(r.urls[0].replace('http://', ''))}</div>
         <div class="url-alt">${r.urls.slice(1).map((x) => esc(x.replace('http://', ''))).join('<br>')}</div>
         <span class="label">PIN</span><div class="pin">${esc(r.pin)}</div></div>
-      ${r.qr ? `<div class="qr">${r.qr}<span>Escanea con el móvil</span></div>` : ''}
+      ${r.qr ? `<div class="qr">${r.qr}<span>${t('Scan it with your phone')}</span></div>` : ''}
     </div>
-    <div class="section-head"><span class="label">Conectados ahora</span><span class="note">${plural(r.paired, 'móvil emparejado', 'móviles emparejados')}</span></div>
-    <div class="rows">${phones || '<div class="row"><span class="dim-text">Ningún móvil conectado</span></div>'}</div>
+    <div class="section-head"><span class="label">${t('Connected now')}</span><span class="note">${tn(r.paired, '{n} phone paired', '{n} phones paired')}</span></div>
+    <div class="rows">${phones || `<div class="row"><span class="dim-text">${t('No phone connected')}</span></div>`}</div>
     <div class="btns" style="margin-top:16px"><button class="btn small" data-act="remoteForget"${r.paired ? '' : ' disabled'}>${forget}</button></div>
-    <p class="note-line">Cada móvil es un mando más: sirve para moverse por la consola y para jugar, con las mismas combinaciones de ★ que el mando de la consola. En PS2 el segundo mando es el jugador 2. «Olvidar móviles» desconecta a todos y cambia el PIN.</p>`;
+    <p class="note-line">${t('Each phone is one more gamepad: it moves around the console and plays, with the same ★ combinations as the console\'s own gamepad. On PS2 the second gamepad is player 2. «Forget phones» disconnects them all and changes the PIN.')}</p>`;
 }
 
 // ── On-screen keyboard (touch, gamepad and physical keyboard) ─────
@@ -784,7 +803,7 @@ const KB_ROWS = {
 };
 const KB = { open: false };
 
-function openKeyboard({ title, hint = '', value = '', masked = false, ok = 'Aceptar' }) {
+function openKeyboard({ title, hint = '', value = '', masked = false, ok = t('Accept') }) {
   return new Promise((resolve) => {
     Object.assign(KB, { open: true, title, hint, value, masked, ok, reveal: false, layout: 'abc', shift: false, caps: false, r: 1, c: 0, resolve });
     renderKeyboard();
@@ -802,7 +821,7 @@ const kbRow = (row) => (Array.isArray(row) ? row : [...row]);
 
 function keyboardHTML() {
   if (!KB.open) return '';
-  const label = (k) => (k === ' ' ? 'espacio' : k === 'OK' ? KB.ok : KB.shift && k.length === 1 ? k.toUpperCase() : k);
+  const label = (k) => (k === ' ' ? t('space') : k === 'OK' ? KB.ok : KB.shift && k.length === 1 ? k.toUpperCase() : k);
   const rows = KB_ROWS[KB.layout].map((row, r) => `<div class="kb-row">${kbRow(row).map((k, c) => {
     const cls = ['kb-key', k.length > 1 || k === '⇧' || k === '⌫' ? 'fn' : '', k === '⇧' || k === '⌫' ? 'glyph' : '', k === ' ' ? 'space' : '', k === 'OK' ? 'ok' : '',
       k === '⇧' && KB.shift ? (KB.caps ? 'caps' : 'on') : '', r === KB.r && c === KB.c ? 'focus' : ''].filter(Boolean).join(' ');
@@ -811,10 +830,10 @@ function keyboardHTML() {
   const shown = KB.masked && !KB.reveal ? '•'.repeat(KB.value.length) : esc(KB.value);
   return `<div class="kb"><div class="kb-panel">
     <div class="kb-head"><div><span class="label">${esc(KB.title)}</span>${KB.hint ? `<span class="note">${esc(KB.hint)}</span>` : ''}</div>
-      <div class="btns">${KB.masked ? `<button class="text-btn" data-act="kbReveal">${KB.reveal ? 'OCULTAR' : 'MOSTRAR'}</button>` : ''}<button class="text-btn" data-act="kbCancel">CANCELAR</button></div></div>
+      <div class="btns">${KB.masked ? `<button class="text-btn" data-act="kbReveal">${KB.reveal ? t('HIDE') : t('SHOW')}</button>` : ''}<button class="text-btn" data-act="kbCancel">${t('CANCEL')}</button></div></div>
     <div class="kb-field">${shown}<i class="caret"></i></div>
     <div class="kb-rows">${rows}</div>
-    <div class="kb-help mono">A escribir · B borrar · X mayúsculas · Y espacio · START ${esc(KB.ok)} · SELECT cancelar</div>
+    <div class="kb-help mono">${t('A type · B delete · X capitals · Y space · START {ok} · SELECT cancel', { ok: esc(KB.ok) })}</div>
   </div></div>`;
 }
 
@@ -873,10 +892,10 @@ async function wifiConnect(ssid, security, known) {
   const body = { ssid };
   if (!known && security) {
     if (/802\.1X/.test(security)) {
-      body.identity = await openKeyboard({ title: `Usuario de «${ssid}»`, hint: 'En eduroam suele ser tu correo de la universidad', ok: 'Siguiente' });
+      body.identity = await openKeyboard({ title: t('User for «{network}»', { network: ssid }), hint: t('On eduroam it is usually your university email'), ok: t('Next') });
       if (body.identity == null) return;
     }
-    body.password = await openKeyboard({ title: `Contraseña de «${ssid}»`, masked: true, ok: 'Conectar' });
+    body.password = await openKeyboard({ title: t('Password for «{network}»', { network: ssid }), masked: true, ok: t('Connect') });
     if (body.password == null) return;
   }
   try {
@@ -887,18 +906,18 @@ async function wifiConnect(ssid, security, known) {
 
 function sectionBody() {
   return { library: sectionLibrary, upload: sectionUpload, emulators: sectionEmulators, controls: sectionControls, remote: sectionRemote, display: sectionDisplay,
-    power: sectionPower, wifi: sectionWifi, ssh: sectionSsh, system: sectionSystem }[S.section]();
+    language: sectionLanguage, power: sectionPower, wifi: sectionWifi, ssh: sectionSsh, system: sectionSystem }[S.section]();
 }
 
 function viewSettings() {
   const body = sectionBody();
-  const side = SECTIONS.map(([id, name], i) => `<button class="${id === S.section ? 'on' : ''}" data-act="section" data-id="${id}"><span class="n">${pad2(i + 1)}</span>${esc(name)}</button>`).join('');
+  const side = SECTIONS.map(([id, name], i) => `<button class="${id === S.section ? 'on' : ''}" data-act="section" data-id="${id}"><span class="n">${pad2(i + 1)}</span>${esc(t(name))}</button>`).join('');
   return `<div class="screen">
-    ${topBar('<div class="crumb"><b>Ajustes</b></div>', '<button class="text-btn" data-act="back">CERRAR</button>')}
+    ${topBar(`<div class="crumb"><b>${t('Settings')}</b></div>`, `<button class="text-btn" data-act="back">${t('CLOSE')}</button>`)}
     <div class="settings"><nav class="side">${side}</nav><div class="panel" id="panel">${body}</div></div>
     ${S.section === 'controls' && S.ctab !== 'touch'
-      ? hints([['B', 'Volver', 'back']], [['SELECT + START', 'Mantén para salir de la prueba']])
-      : hints([['A', 'Elegir'], ['B', 'Volver', 'back']], [['L1 R1', 'Sección', 'sectionNext']])}
+      ? hints([['B', t('Back'), 'back']], [['SELECT + START', t('Hold to leave the test')]])
+      : hints([['A', t('Choose')], ['B', t('Back'), 'back']], [['L1 R1', t('Section'), 'sectionNext']])}
   </div>`;
 }
 
@@ -907,12 +926,15 @@ function overlayPlaying() {
   if (!r) return '';
   const g = gameOf(r.id);
   const s = g ? sysOf(g.system) : null;
+  const quit = g && comboFor(g.system, 'quit');
   return `<div class="playing">
-    <div class="eyebrow">${esc(s ? `${s.name} · ${s.emulator.name}` : 'Jugando')}</div>
+    <div class="eyebrow">${esc(s ? `${s.name} · ${s.emulator.name}` : t('Playing'))}</div>
     <h2 class="fit" data-max="54" data-min="30" data-lines="2">${esc(r.title)}</h2>
-    <p>El juego se abre a pantalla completa. Para volver aquí,<br>${g && comboFor(g.system, 'quit') ? `pulsa <b>${esc(comboFor(g.system, 'quit'))}</b> o ` : ''}mantén <b>tres dedos</b> sobre la pantalla 2 segundos.</p>
+    <p>${t('The game opens full screen. To come back here,')}<br>${quit
+      ? t('press {combo} or hold {fingers} on the screen for 2 seconds.', { combo: `<b>${esc(quit)}</b>`, fingers: `<b>${t('three fingers')}</b>` })
+      : t('hold {fingers} on the screen for 2 seconds.', { fingers: `<b>${t('three fingers')}</b>` })}</p>
     <div class="three"><i></i><i></i><i></i></div>
-    <button class="btn" data-act="quit">Cerrar juego</button>
+    <button class="btn" data-act="quit">${t('Close game')}</button>
   </div>`;
 }
 
@@ -1050,7 +1072,7 @@ async function loadSection(rescan = false) {
   const data = await api.get(spec[0] + (rescan && section === 'wifi' ? '?rescan=1' : '')).catch(() => null);
   if (!data || S.section !== section) return;
   if (section === 'wifi' && S.wifi?.job?.running && data.job && !data.job.running) {
-    toast(data.job.ok ? `Conectada a «${data.job.ssid}»` : data.job.error, !data.job.ok);
+    toast(data.job.ok ? t('Connected to «{network}»', { network: data.job.ssid }) : data.job.error, !data.job.ok);
   }
   S[spec[1]] = data;
   if (S.view === 'settings') updatePanel();
@@ -1101,9 +1123,9 @@ const ACTIONS = {
     if (n) wifiConnect(n.ssid, n.security, n.known);
   },
   async wifiOther() {
-    const ssid = await openKeyboard({ title: 'Nombre de la red (oculta)', ok: 'Siguiente' });
+    const ssid = await openKeyboard({ title: t('Network name (hidden)'), ok: t('Next') });
     if (!ssid) return;
-    const password = await openKeyboard({ title: `Contraseña de «${ssid}»`, hint: 'Déjala vacía si la red es abierta', masked: true, ok: 'Conectar' });
+    const password = await openKeyboard({ title: t('Password for «{network}»', { network: ssid }), hint: t('Leave it empty if the network is open'), masked: true, ok: t('Connect') });
     if (password == null) return;
     try { S.wifi = await api.post('/api/wifi/connect', { ssid, password: password || null }); updatePanel(); } catch (e) { toast(e.message, true); }
   },
@@ -1161,6 +1183,14 @@ const ACTIONS = {
   sectionNext: () => cycleSection(1),
   back: () => go(S.view === 'game' || S.view === 'settings' ? 'library' : S.view),
   reload: () => location.reload(),
+  async language(el) {
+    if (el.dataset.id === LANG) return;
+    try {
+      await api.post('/api/language', { language: el.dataset.id });
+      location.hash = 'settings=language';  // the page comes back in the new language, on this screen
+      location.reload();
+    } catch (e) { toast(e.message, true); }
+  },
 
   async play(el) {
     const g = gameOf(idOf(el));
@@ -1195,9 +1225,9 @@ const ACTIONS = {
     } catch (e) { toast(e.message, true); }
   },
   async scan() {
-    toast('Buscando juegos…');
+    toast(t('Looking for games…'));
     await loadLibrary('/api/scan', {}).catch((e) => toast(e.message, true));
-    toast(`${plural(S.lib.games.length, 'juego', 'juegos')} en la biblioteca`);
+    toast(t('{games} in the library', { games: tn(S.lib.games.length, '{n} game', '{n} games') }));
   },
   async covers() {
     await api.post('/api/covers').catch((e) => toast(e.message, true));
@@ -1366,8 +1396,8 @@ function drawLive(st, pad) {
   // Raw data as the browser sees it: handy while bringing up the controller firmware
   const raw = document.getElementById('padraw');
   if (raw) {
-    raw.textContent = pad ? `${pad.mapping || 'sin mapa estándar'} · botones pulsados: ${pad.buttons.map((b, i) => (b.pressed ? i : null)).filter((i) => i !== null).join(' ') || '—'}`
-      + ` · ejes: ${pad.axes.map((v, i) => `${i}:${v.toFixed(2)}`).join(' ')}` : '';
+    raw.textContent = pad ? `${pad.mapping || t('no standard mapping')} · ${t('buttons pressed')}: ${pad.buttons.map((b, i) => (b.pressed ? i : null)).filter((i) => i !== null).join(' ') || '—'}`
+      + ` · ${t('axes')}: ${pad.axes.map((v, i) => `${i}:${v.toFixed(2)}`).join(' ')}` : '';
   }
 }
 
@@ -1389,8 +1419,8 @@ function setupTouchpad() {
       const x = (t.clientX - box.left) / scale, y = (t.clientY - box.top) / scale;
       const sx = Math.round((t.clientX - stage.left) / scale), sy = Math.round((t.clientY - stage.top) / scale);
       return `<div class="pt" style="left:${x}px;top:${y}px;--c:${colors[i % colors.length]}">${i + 1}<span>${sx}, ${sy}</span></div>`;
-    }).join('') || '<div class="hint-text">TOCA AQUÍ</div>';
-    count.textContent = `${plural(e.touches.length, 'dedo', 'dedos')} · máximo a la vez: ${most}`;
+    }).join('') || `<div class="hint-text">${t('TOUCH HERE')}</div>`;
+    count.textContent = t('{fingers} · most at once: {most}', { fingers: tn(e.touches.length, '{n} finger', '{n} fingers'), most });
   };
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((t) => padEl.addEventListener(t, draw, { passive: false }));
 }
@@ -1420,7 +1450,7 @@ async function poll() {
     const phonesWere = S.status?.phones ?? st.phones;
     S.status = st;
     if (st.phones !== phonesWere) {
-      toast(st.phones > phonesWere ? 'Móvil conectado como mando' : 'Un móvil ha dejado de ser mando');
+      toast(st.phones > phonesWere ? t('Phone connected as a gamepad') : t('A phone is no longer a gamepad'));
       if (S.view === 'settings' && S.section === 'remote') loadSection();
     }
     if (was !== now || (S.lib && st.scanned !== S.lib.scanned) || (coversWere && !st.covers.running)) {
@@ -1464,18 +1494,18 @@ async function boot() {
     } catch { /* server still starting */ }
     await new Promise((r) => setTimeout(r, 500));
   }
-  // Deep links for development: #biblioteca, #juego=<id>, #ajustes=<section>[,<controls tab>[,<control>]], #teclado
+  // Deep links for development: #library, #game=<id>, #settings=<section>[,<controls tab>[,<control>]], #keyboard
   const [link, arg = ''] = decodeURIComponent(location.hash.slice(1)).split('=');
   const [section, tab, control] = arg.split(',');
-  if (link === 'juego' && gameOf(arg)) { S.game = arg; go('game'); }
-  else if (link === 'ajustes') {
+  if (link === 'game' && gameOf(arg)) { S.game = arg; go('game'); }
+  else if (link === 'settings') {
     S.section = SECTIONS.some(([id]) => id === section) ? section : 'library';
     if (tab) S.ctab = tab;
     if (control) S.ctlEdit = control;
     ACTIONS.settings();
   }
-  else if (link === 'teclado') { S.section = 'wifi'; ACTIONS.settings(); openKeyboard({ title: 'Contraseña de «Prueba»', value: 'Clave-2026', masked: true, ok: 'Conectar' }); }
-  else if (link === 'biblioteca') go('library');
+  else if (link === 'keyboard') { S.section = 'wifi'; ACTIONS.settings(); openKeyboard({ title: t('Password for «{network}»', { network: 'Test' }), value: 'Key-2026', masked: true, ok: t('Connect') }); }
+  else if (link === 'library') go('library');
   else if (S.view === 'boot') render();
   setTimeout(poll, 3000);
   requestAnimationFrame(pollPads);

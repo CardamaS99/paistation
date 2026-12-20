@@ -1,15 +1,15 @@
 #!/bin/bash
 # Install PAIStation from this folder (a git checkout) on Debian, Ubuntu or Raspberry Pi OS, on a PC (x86_64)
 # or ARM64. On a Raspberry Pi 5 the .deb from the releases page does the same with less waiting.
-#   ./instalar.sh [--autoarranque]     --autoarranque: open the console when this user logs in
+#   ./install.sh [--autostart]     --autostart: open the console when this user logs in
 set -euo pipefail
 APP="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 if ! command -v apt-get > /dev/null; then
-  echo "Este instalador usa apt (Debian, Ubuntu, Raspberry Pi OS). En otras distribuciones, mira el README." >&2
+  echo "This installer uses apt (Debian, Ubuntu, Raspberry Pi OS). For other distributions, see the README." >&2
   exit 1
 fi
 
-echo "1/4 Paquetes del sistema"
+echo "1/4 System packages"
 sudo apt-get update -q
 pkgs=(python3 python3-qrcode python3-py7zr python3-pil curl)
 has_browser=
@@ -22,19 +22,19 @@ if [ -z "$has_browser" ]; then
 fi
 sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
 if [ -n "${browser:-}" ] && ! sudo apt-get install -y "$browser"; then
-  echo "No se pudo instalar Chromium: instálalo (o Google Chrome) a mano antes de abrir la consola." >&2
+  echo "Chromium could not be installed: install it (or Google Chrome) before opening the console." >&2
 fi
 
-echo "2/4 Permisos (Wi-Fi, SSH, mandos virtuales)"
-sudo bash "$APP/setup/permisos.sh" "$USER"
+echo "2/4 Permissions (Wi-Fi, SSH, virtual gamepads)"
+sudo bash "$APP/setup/permissions.sh" "$USER"
 
-echo "3/4 Comando paistation"
+echo "3/4 The paistation command"
 mkdir -p "$HOME/.local/bin"
 ln -sfn "$APP/paistation" "$HOME/.local/bin/paistation"
 
-echo "4/4 Carpetas, menú y emuladores"
-"$APP/paistation" instalar
-if [ "${1:-}" = --autoarranque ]; then
-  "$APP/paistation" autoarranque si
+echo "4/4 Folders, menu entry and emulators"
+"$APP/paistation" install
+if [ "${1:-}" = --autostart ]; then
+  "$APP/paistation" autostart on
 fi
-echo "Cierra la sesión y vuelve a entrar una vez (para el grupo 'input')."
+echo "Log out and back in once (for the 'input' group)."

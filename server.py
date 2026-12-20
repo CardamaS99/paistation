@@ -5,7 +5,7 @@ Runs as the desktop user (started by the `paistation` launcher), standard librar
 Raspberry Pi 5 console, it also runs on a PC: what the hardware lacks (battery, backlight) is left out.
 
   GET  /api/status             clock, battery, network, running game (polled by the UI)
-  GET  /api/library            systems, emulators and games found under ~/Juegos
+  GET  /api/library            systems, emulators and games found under ~/Games
   GET  /api/system             device information for the settings screens
   POST /api/scan               look for new games
   POST /api/launch   {id}      start a game with its system's emulator
@@ -15,6 +15,7 @@ Raspberry Pi 5 console, it also runs on a PC: what the hardware lacks (battery, 
   POST /api/covers             download missing artwork from the libretro thumbnail server
   POST /api/brightness {value}
   POST /api/power    {action}  poweroff | reboot | desktop
+  POST /api/language {language}  gl | es | en, for the pages and this server's messages (GET /i18n.js)
   GET  /api/wifi[?rescan=1]    Wi-Fi networks and connection state
   POST /api/wifi/connect {ssid, password?, identity?} | /api/wifi/disconnect | /api/wifi/forget {ssid}
   POST /api/wifi/radio {enabled}
@@ -55,36 +56,81 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = '0.6'
+VERSION = '0.7'
 HOME = Path.home()
 APP = Path(__file__).resolve().parent
 WEB = APP / 'web'
 ARCH = platform.machine()  # aarch64 on the Pi, x86_64 on a PC
 
 
-def data_dir():
-    """Where the console keeps its own state: next to the code in a copy deployed to ~/consola (as on the
-    prototype), else in the user's data folder (installed package, git checkout)."""
-    if os.environ.get('PAISTATION_DATA'):
-        return Path(os.environ['PAISTATION_DATA'])
-    if (APP / 'datos').is_dir():
-        return APP / 'datos'
-    return Path(os.environ.get('XDG_DATA_HOME') or HOME / '.local' / 'share') / 'paistation'
-
-
-DATA = data_dir()
-COVERS = DATA / 'caratulas'
+# The console's own state (play time, covers, settings): the user's data folder, or PAISTATION_DATA
+DATA = Path(os.environ.get('PAISTATION_DATA') or
+            Path(os.environ.get('XDG_DATA_HOME') or HOME / '.local' / 'share') / 'paistation')
+COVERS = DATA / 'covers'
 CACHE = DATA / 'cache'
 LOGS = DATA / 'logs'
-STATE_FILE = DATA / 'estado.json'
-GAMES = HOME / 'Juegos'
-EMULATORS = HOME / 'Emuladores'
+STATE_FILE = DATA / 'state.json'
+GAMES = HOME / 'Games'
+EMULATORS = HOME / 'Emulators'
 PORT = int(os.environ.get('PAISTATION_PORT', '8777'))
 
 for d in (COVERS, CACHE, LOGS):
     d.mkdir(parents=True, exist_ok=True)
 
-SYSTEMS = json.loads((APP / 'sistemas.json').read_text(encoding='utf-8'))['systems']
+
+# ── Interface language ────────────────────────────────────────────────────────
+
+class Language:
+    """The interface language, chosen in Settings › Language: Galician, Spanish (the default) or English.
+    The code speaks English; web/i18n/<language>.json translates the pages (see web/i18n.js) and the
+    messages this server sends them."""
+    CHOICES = ('gl', 'es', 'en')
+    FILE = DATA / 'settings.json'
+    dictionaries = {}
+
+    @classmethod
+    def load(cls):
+        try:
+            lang = json.loads(cls.FILE.read_text(encoding='utf-8')).get('language')
+        except (OSError, ValueError):
+            lang = None
+        return lang if lang in cls.CHOICES else 'es'
+
+    @classmethod
+    def set(cls, lang):
+        if lang not in cls.CHOICES:
+            raise ValueError(tr('Unknown language'))
+        tmp = cls.FILE.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'language': lang}), encoding='utf-8')
+        tmp.replace(cls.FILE)
+        cls.current = lang
+
+    @classmethod
+    def strings(cls):
+        if cls.current not in cls.dictionaries:
+            try:
+                path = WEB / 'i18n' / ('%s.json' % cls.current)
+                cls.dictionaries[cls.current] = json.loads(path.read_text(encoding='utf-8')) if cls.current != 'en' else {}
+            except (OSError, ValueError):
+                cls.dictionaries[cls.current] = {}
+        return cls.dictionaries[cls.current]
+
+    @classmethod
+    def script(cls):
+        """web/i18n.js with the chosen language and its dictionary in front, for every page."""
+        head = 'const I18N_LANG = %s;\nconst I18N_STRINGS = %s;\n' % (json.dumps(cls.current), json.dumps(cls.strings(), ensure_ascii=False))
+        return head.encode() + (WEB / 'i18n.js').read_bytes()
+
+
+Language.current = Language.load()
+
+
+def tr(text, *args):
+    """A message for the pages, in the interface language; its %s and %d take the arguments."""
+    text = Language.strings().get(text, text)
+    return text % args if args else text
+
+SYSTEMS = json.loads((APP / 'systems.json').read_text(encoding='utf-8'))['systems']
 SYSTEM = {}
 for _s in SYSTEMS:
     # Systems sharing an emulator ("use": another system's id) inherit it and override what differs
@@ -318,10 +364,10 @@ def backlight():
 
 # ── Game identification ───────────────────────────────────────────────────────
 
-REGIONS = {'E': 'EE. UU.', 'P': 'Europa', 'J': 'Japón', 'S': 'España', 'F': 'Francia', 'D': 'Alemania',
-           'I': 'Italia', 'K': 'Corea', 'U': 'Australia'}
-COMPAT = {1: 'No arranca', 2: 'Solo la intro', 3: 'Hasta los menús', 4: 'Arranca la partida',
-          5: 'Jugable', 6: 'Perfecta'}
+# Regions and compatibility go to the pages in English, which translate them
+REGIONS = {'E': 'USA', 'P': 'Europe', 'J': 'Japan', 'S': 'Spain', 'F': 'France', 'D': 'Germany',
+           'I': 'Italy', 'K': 'Korea', 'U': 'Australia'}
+COMPAT = {1: 'Does not boot', 2: 'Intro only', 3: 'Menus', 4: 'In-game', 5: 'Playable', 6: 'Perfect'}
 
 
 CD_SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
@@ -552,13 +598,13 @@ def region_label(region):
     if not region:
         return None
     if region.startswith('PAL'):
-        return 'Europa · PAL'
+        return 'Europe · PAL'
     if region.startswith('NTSC-U'):
-        return 'EE. UU. · NTSC'
+        return 'USA · NTSC'
     if region.startswith('NTSC-J'):
-        return 'Japón · NTSC'
+        return 'Japan · NTSC'
     if region.startswith('NTSC-K'):
-        return 'Corea · NTSC'
+        return 'Korea · NTSC'
     return region
 
 
@@ -571,11 +617,11 @@ def clean_title(stem):
 
 
 def slug(text):
-    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:60] or 'juego'
+    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:60] or 'game'
 
 
-DAT_REGIONS = {'Europe': 'Europa', 'USA': 'EE. UU.', 'Japan': 'Japón', 'Spain': 'España', 'Germany': 'Alemania',
-               'France': 'Francia', 'Italy': 'Italia', 'Korea': 'Corea', 'Australia': 'Australia', 'World': 'Todo el mundo'}
+DAT_REGIONS = {'Europe': 'Europe', 'USA': 'USA', 'Japan': 'Japan', 'Spain': 'Spain', 'Germany': 'Germany',
+               'France': 'France', 'Italy': 'Italy', 'Korea': 'Korea', 'Australia': 'Australia', 'World': 'Worldwide'}
 
 
 class Dats:
@@ -790,7 +836,7 @@ def save_cover(game, data):
     game had, and is made small enough for the console to show without effort."""
     ext = next((e for magic, e in IMAGE_TYPES if data.startswith(magic)), None)
     if not ext or ext == '.webp' and data[8:12] != b'WEBP':
-        raise ValueError('La carátula tiene que ser una imagen PNG, JPEG o WebP')
+        raise ValueError(tr('The cover has to be a PNG, JPEG or WebP image'))
     try:
         from PIL import Image, ImageOps
     except ImportError:
@@ -808,7 +854,7 @@ def save_cover(game, data):
                 ext = '.jpg'
             data = out.getvalue()
         except (OSError, ValueError, Image.DecompressionBombError):
-            raise ValueError('No se puede leer la imagen')
+            raise ValueError(tr('The image cannot be read'))
     for old in ('.png', '.jpg', '.webp'):  # a downloaded .png would otherwise win over a new .jpg
         (COVERS / (game['art_key'] + old)).unlink(missing_ok=True)
     (COVERS / (game['art_key'] + ext)).write_bytes(data)
@@ -818,7 +864,7 @@ def save_cover(game, data):
 
 def savestates(game):
     """The emulator's save states for a game, newest first. Each emulator names them its own way
-    (by serial, by ROM file name, by the cartridge's internal name): sistemas.json says how."""
+    (by serial, by ROM file name, by the cartridge's internal name): systems.json says how."""
     system = SYSTEM[game['system']]
     spec = system['emulator'].get('savestates')
     fields = {'serial': game.get('serial'), 'stem': Path(game['path']).stem, 'md5': game.get('md5')}
@@ -910,10 +956,10 @@ def set_emulator_setting(system, setting_id, value):
     spec = system['emulator'].get('settings') or {}
     item = next((i for i in spec.get('items', []) if i['id'] == setting_id), None)
     if not item or value not in [v for v, _ in item['options']]:
-        raise ValueError('Ajuste no válido')
+        raise ValueError(tr('Invalid setting'))
     playing = RUNNER.running()
     if playing and SYSTEM[LIBRARY.find(playing['id'])['system']]['emulator']['id'] == system['emulator']['id']:
-        raise RuntimeError('Cierra el juego antes de cambiar los ajustes de %s' % system['emulator']['name'])
+        raise RuntimeError(tr('Close the game before changing the settings of %s', system['emulator']['name']))
     ini_set(Path(expand(item.get('file', spec['file']), system)), item.get('section', spec['section']), item['key'], value)
 
 
@@ -930,7 +976,7 @@ def emulator_info(system):
         pass
     if emu.get('bios'):
         files, selected = bios_choice(system)
-        info['bios'] = {'required': True, 'files': files, 'selected': selected, 'ok': bool(selected),
+        info['bios'] = {'required': True, 'files': files, 'selected': selected, 'ok': bool(selected), 'auto': bool(emu['bios'].get('auto')),
                         'dir': expand(emu['bios']['dir'], system).replace(str(HOME), '~')}
     else:
         info['bios'] = {'required': False}
@@ -946,7 +992,7 @@ def bios_choice(system):
     smallest = (512 << 10) if bios.get('auto') else (4 << 20)
     files = sorted(p.name for p in bios_dir.glob('*') if p.suffix.lower() == '.bin' and p.stat().st_size >= smallest)
     if bios.get('auto'):  # the emulator picks the right one for each game's region
-        return files, 'Automática' if files else None
+        return files, 'auto' if files else None
     file, section, key = bios['config']
     selected = ini_value(Path(expand(file, system)), section, key)
     if not (selected and (bios_dir / selected).exists()):
@@ -976,7 +1022,7 @@ def library_payload():
     systems = []
     for s in SYSTEMS:
         systems.append({'id': s['id'], 'name': s['name'], 'short': s['short'], 'color': s['color'],
-                        'folder': '~/Juegos/' + s['folder'], 'extensions': s['extensions'],
+                        'folder': '~/Games/' + s['folder'], 'extensions': s['extensions'],
                         'emulator': emulator_info(s),
                         'count': sum(1 for g in games if g['system'] == s['id'] and not g['hidden'])})
     return {'systems': systems, 'games': games, 'scanned': LIBRARY.scanned, 'covers': Covers.status}
@@ -1039,7 +1085,7 @@ class Covers:
         want = name_tokens(game['title'])
         if not want:
             return None
-        prefer = {'Europa': 'Europe', 'EE. UU.': 'USA', 'Japón': 'Japan'}
+        prefer = {'Europe': 'Europe', 'USA': 'USA', 'Japan': 'Japan'}
         region = next((v for k, v in prefer.items() if (game.get('region') or '').startswith(k)), None)
         best, best_score = None, 0
         for name in names:
@@ -1087,7 +1133,7 @@ class Covers:
                     cls.status['found'] += 1
                 cls.status['done'] += 1
         except OSError as e:
-            cls.status['error'] = 'Sin conexión con el servidor de carátulas (%s)' % getattr(e, 'reason', e)
+            cls.status['error'] = tr('No connection with the cover server (%s)', getattr(e, 'reason', e))
         log('covers: %s' % cls.status)
 
 
@@ -1097,7 +1143,7 @@ class Covers:
 # north X, west Y, east A, south B). The Pico 2 firmware reports them as a standard Linux
 # gamepad (BTN_SOUTH…BTN_THUMBR, D-pad on the hat, sticks X/Y RX/RY, triggers Z/RZ).
 
-CONTROLS_FILE = DATA / 'controles.json'
+CONTROLS_FILE = DATA / 'controls.json'
 DEVICE_CONTROLS = ['up', 'down', 'left', 'right', 'south', 'east', 'west', 'north',
                    'l1', 'r1', 'l2', 'r2', 'l3', 'r3', 'select', 'start', 'home']
 # What each emulator calls every control of the console. North and west look swapped for SDL on
@@ -1164,9 +1210,9 @@ class Controls:
         spec = cls.spec(system)
         allowed = {s['id'] for s in spec['specials']} | ({b['id'] for b in spec['buttons']} if slot == 'buttons' else set())
         if slot not in ('buttons', 'combos') or control not in DEVICE_CONTROLS or control == 'home':
-            raise ValueError('Control no válido')
+            raise ValueError(tr('Invalid control'))
         if action and action not in allowed:
-            raise ValueError('Acción no válida')
+            raise ValueError(tr('Invalid action'))
         with cls.lock:
             cls.data.setdefault(system['id'], {}).setdefault(slot, {})[control] = action or ''
             cls.save()
@@ -1310,9 +1356,9 @@ class VirtualKeyboard:
 
 
 class VirtualGamepad:
-    """A controller that reports exactly what the console's own one will (see CONTROLES.md): standard
+    """A controller that reports exactly what the console's own one will (see CONTROLS.md): standard
     Linux gamepad buttons, D-pad on the hat, sticks on X/Y and RX/RY, triggers on Z/RZ plus their
-    digital button. Phones used as controllers are one of these, and so is setup/mando_virtual.py."""
+    digital button. Phones used as controllers are one of these, and so is setup/virtual_gamepad.py."""
 
     def __init__(self, name, product=0x5041):
         self.fd = os.open('/dev/uinput', os.O_WRONLY | os.O_NONBLOCK)
@@ -1387,7 +1433,7 @@ def players():
     """(index in kernel order, name) of each controller in player order: the console's own first,
     then phones (which keep their controller a minute after they drop) and anything else."""
     pads = [(i, name) for i, (_, name) in enumerate(gamepads())]
-    return sorted(pads, key=lambda p: (not re.search(r'PAIStation|Pico', p[1]) or 'móvil' in p[1], p[0]))
+    return sorted(pads, key=lambda p: (not re.search(r'PAIStation|Pico', p[1]) or 'phone' in p[1], p[0]))
 
 
 class InputBridge(threading.Thread):
@@ -1588,7 +1634,7 @@ class Runner:
         emu = system['emulator']
         with self.lock:
             if self.proc and self.proc.poll() is None:
-                raise RuntimeError('Ya hay un juego abierto')
+                raise RuntimeError(tr('A game is already open'))
             try:
                 apply_preset(system)
                 apply_bios(system)
@@ -1749,10 +1795,10 @@ def nm_fields(line):
 
 def nm_error(text):
     if re.search(r'Secrets were required|password.*(wrong|incorrect)|802-1x|supplicant', text, re.I):
-        return 'No se pudo entrar: revisa la contraseña (y el usuario)'
+        return tr('Could not get in: check the password (and the user)')
     if re.search(r'No network with SSID', text, re.I):
-        return 'No se encuentra esa red'
-    return text.replace('Error: ', '') or 'No se pudo conectar'
+        return tr('That network cannot be found')
+    return text.replace('Error: ', '') or tr('Could not connect')
 
 
 class Wifi:
@@ -1803,7 +1849,7 @@ class Wifi:
     @classmethod
     def connect(cls, ssid, password=None, identity=None):
         if cls.job and cls.job['running']:
-            raise RuntimeError('Ya se está conectando a %s' % cls.job['ssid'])
+            raise RuntimeError(tr('Already connecting to %s', cls.job['ssid']))
         cls.job = {'ssid': ssid, 'running': True, 'ok': None, 'error': None}
         threading.Thread(target=cls._connect, args=(ssid, password, identity), daemon=True).start()
 
@@ -1845,11 +1891,11 @@ def ssh_state():
 
 
 def ssh_set(enabled):
-    # Allowed by /etc/sudoers.d/paistation (setup/permisos.sh), exactly these two commands
+    # Allowed by /etc/sudoers.d/paistation (setup/permissions.sh), exactly these two commands
     cmd = ['sudo', '-n', '/usr/bin/systemctl', 'enable' if enabled else 'disable', '--now', 'ssh']
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     if r.returncode:
-        raise RuntimeError('No se pudo cambiar SSH: %s' % (r.stderr.strip() or 'permiso denegado'))
+        raise RuntimeError(tr('Could not change SSH: %s', r.stderr.strip() or tr('permission denied')))
     log('ssh: %s' % ('enabled' if enabled else 'disabled'))
 
 
@@ -1884,7 +1930,7 @@ def unique_path(path):
         candidate = path.with_name('%s (%d)%s' % (path.stem, n, path.suffix))
         if not candidate.exists():
             return candidate
-    raise OSError('Demasiados archivos con el mismo nombre')
+    raise OSError(tr('Too many files with the same name'))
 
 
 def lan_urls(port):
@@ -1976,9 +2022,9 @@ class Uploads:
         ext = Path(name).suffix.lower()
         system = None if ext in ARCHIVES else system_for(ext)
         if ext not in ARCHIVES and not known_ext(ext):
-            raise UploadError('Formato no admitido (%s)' % (ext or 'sin extensión'))
+            raise UploadError(tr('Format not supported (%s)', ext or tr('no extension')))
         if length > shutil.disk_usage(GAMES).free - (512 << 20):
-            raise UploadError('No hay espacio suficiente en la consola')
+            raise UploadError(tr('There is not enough space on the console'))
         job = {'id': secrets.token_hex(4), 'name': name, 'system': system['id'] if system else None,
                'size': length, 'received': 0, 'state': 'receiving', 'error': None, 'added': [], 'paths': [],
                'lookup': None, 'at': int(time.time())}
@@ -1992,14 +2038,14 @@ class Uploads:
                 while left:
                     chunk = rfile.read(min(1 << 20, left))
                     if not chunk:
-                        raise UploadError('La subida se cortó')
+                        raise UploadError(tr('The upload was cut off'))
                     f.write(chunk)
                     left -= len(chunk)
                     job['received'] += len(chunk)
             if ext not in ARCHIVES:
                 system = system_for(ext, tmp)
                 if not system:
-                    raise UploadError('No se reconoce de qué consola es %s' % name)
+                    raise UploadError(tr('Cannot tell which console %s is for', name))
                 job['system'] = system['id']
                 (GAMES / system['folder']).mkdir(parents=True, exist_ok=True)
                 final = unique_path(GAMES / system['folder'] / name)
@@ -2010,7 +2056,7 @@ class Uploads:
                 job['paths'] = [str(p) for p in cls.extract(tmp, ext)]
                 job['added'] = [Path(p).name for p in job['paths']]
                 if not job['added']:
-                    raise UploadError('El archivo no contiene juegos de %s' % ' ni de '.join(s['short'] for s in SYSTEMS))
+                    raise UploadError(tr('The file has no games for %s', ', '.join(s['short'] for s in SYSTEMS)))
             job['state'] = 'done'
         except (UploadError, OSError, ValueError) as e:
             job.update(state='error', error=str(e))
@@ -2043,7 +2089,7 @@ class Uploads:
                 try:
                     import py7zr
                 except ImportError:
-                    raise UploadError('Esta consola no puede abrir .7z (falta python3-py7zr)')
+                    raise UploadError(tr('This console cannot open .7z files (python3-py7zr is missing)'))
                 with py7zr.SevenZipFile(archive) as z:
                     z.extract(path=tmp, targets=[n for n in z.getnames() if known_ext(Path(n).suffix.lower())])
             for src in sorted(Path(tmp).rglob('*')):
@@ -2076,13 +2122,15 @@ class UploadHandler(BaseHTTPRequestHandler):
             return True
         time.sleep(1)  # slow down guessing
         self.close_connection = True
-        self.send({'error': 'PIN incorrecto'}, 403)
+        self.send({'error': tr('Wrong PIN')}, 403)
         return False
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
         if path in ('/', '/index.html'):
-            return self.send((WEB / 'subir.html').read_bytes(), ctype='text/html; charset=utf-8')
+            return self.send((WEB / 'upload.html').read_bytes(), ctype='text/html; charset=utf-8')
+        if path == '/i18n.js':
+            return self.send(Language.script(), ctype='text/javascript; charset=utf-8')
         if path.startswith('/fonts/') and web_font(path):
             return self.send(web_font(path).read_bytes(), ctype='font/woff2', cache=True)
         if path == '/api/info':
@@ -2095,15 +2143,15 @@ class UploadHandler(BaseHTTPRequestHandler):
                 game = LIBRARY.find(urllib.parse.unquote(m.group(1)))
                 art = art_path(game, 'boxart') if game else None
                 if not art:
-                    return self.send({'error': 'sin carátula'}, 404)
+                    return self.send({'error': 'no cover'}, 404)
                 self.send(art.read_bytes(), ctype=mimetypes.guess_type(art.name)[0] or 'image/png', cache=True)
             return
-        self.send({'error': 'no encontrado'}, 404)
+        self.send({'error': 'not found'}, 404)
 
     def do_PUT(self):
         path = urllib.parse.urlparse(self.path).path
         if path not in ('/api/upload', '/api/cover'):
-            return self.send({'error': 'no encontrado'}, 404)
+            return self.send({'error': 'not found'}, 404)
         if not self.authorized():
             return
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -2116,7 +2164,7 @@ class UploadHandler(BaseHTTPRequestHandler):
             length = -1
         if not name or length <= 0:
             self.close_connection = True
-            return self.send({'error': 'Falta el archivo'}, 400)
+            return self.send({'error': tr('The file is missing')}, 400)
         try:
             job = Uploads.receive(self.rfile, name, length)
         except UploadError as e:
@@ -2132,7 +2180,7 @@ class UploadHandler(BaseHTTPRequestHandler):
             length = -1
         if not game or not 0 < length <= 20 << 20:
             self.close_connection = True
-            return self.send({'error': 'Juego no encontrado' if not game else 'La imagen pasa de 20 MB'}, 400)
+            return self.send({'error': tr('Game not found') if not game else tr('The image is over 20 MB')}, 400)
         try:
             save_cover(game, self.rfile.read(length))
         except ValueError as e:
@@ -2142,12 +2190,13 @@ class UploadHandler(BaseHTTPRequestHandler):
 
 # ── Phones as controllers over the network ───────────────────────────────────
 
-REMOTE_FILE = DATA / 'mando.json'
+REMOTE_FILE = DATA / 'remote.json'
 WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 REMOTE_MAX = 4
-MANIFEST = {'name': 'PAIStation · Mando', 'short_name': 'Mando', 'start_url': '/', 'display': 'fullscreen',
+def manifest():
+    return {'name': 'PAIStation · %s' % tr('Gamepad'), 'short_name': tr('Gamepad'), 'start_url': '/', 'display': 'fullscreen',
             'orientation': 'landscape', 'background_color': '#0A0A0B', 'theme_color': '#0A0A0B',
-            'icons': [{'src': '/icono.svg', 'sizes': 'any', 'type': 'image/svg+xml'}]}
+            'icons': [{'src': '/icon.svg', 'sizes': 'any', 'type': 'image/svg+xml'}]}
 ICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#0A0A0B"/>'
         '<path d="M48 22l7.6 15.4 17 2.5-12.3 12 2.9 16.9L48 60.8l-15.2 8 2.9-16.9-12.3-12 17-2.5z" fill="#3D6BFF"/></svg>')
 
@@ -2260,7 +2309,7 @@ class Remote:
                 try:
                     server = QuietServer(('0.0.0.0', cls.port), RemoteHandler)
                 except OSError as e:
-                    raise RuntimeError('No se puede abrir el puerto %d: %s' % (cls.port, e.strerror))
+                    raise RuntimeError(tr('Port %d cannot be opened: %s', cls.port, e.strerror))
                 server.daemon_threads = True
                 cls.server = server
                 threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -2274,7 +2323,7 @@ class Remote:
             cls.data['enabled'] = bool(enabled)
             cls.save()
         if not enabled:
-            cls.kick('El mando remoto se ha desactivado en la consola')
+            cls.kick(tr('The remote gamepad was turned off on the console'))
 
     @classmethod
     def forget(cls):
@@ -2286,7 +2335,7 @@ class Remote:
             for entry in cls.pads.values():
                 entry['drop'] = True
             cls.close_idle()
-        cls.kick('La consola ha olvidado este móvil: vuelve a escanear el código', forget=True)
+        cls.kick(tr('The console has forgotten this phone: scan the code again'), forget=True)
 
     @classmethod
     def close_idle(cls):
@@ -2310,18 +2359,18 @@ class Remote:
         now = time.monotonic()
         wrong, until = cls.failures.get(address, (0, 0))
         if until > now:
-            raise ValueError('Demasiados intentos. Espera un minuto.')
+            raise ValueError(tr('Too many attempts. Wait a minute.'))
         token = str(hello.get('token') or '')
         if token:
             phone = cls.data.get('phones', {}).get(cls.digest(token))
             if phone:
                 return token, phone['name']
-            raise ValueError('La consola ya no recuerda este móvil. Introduce el PIN.')
+            raise ValueError(tr('The console no longer remembers this phone. Enter the PIN.'))
         if not secrets.compare_digest(str(hello.get('pin') or '').encode(), cls.data.get('pin', '').encode()):
             wrong += 1
             cls.failures[address] = (0, now + 60) if wrong >= 5 else (wrong, 0)
             time.sleep(1)  # slow down guessing
-            raise ValueError('PIN incorrecto')
+            raise ValueError(tr('Wrong PIN'))
         cls.failures.pop(address, None)
         token, name = secrets.token_urlsafe(24), device_name(agent)
         with cls.lock:
@@ -2341,11 +2390,11 @@ class Remote:
                 used = {e['slot'] for e in cls.pads.values()}
                 slot = next((n for n in range(1, REMOTE_MAX + 1) if n not in used), None)
                 if not slot:
-                    raise ValueError('Ya hay %d móviles usados como mando' % REMOTE_MAX)
+                    raise ValueError(tr('There are already %d phones used as gamepads', REMOTE_MAX))
                 try:
-                    pad = VirtualGamepad('PAIStation móvil %d' % slot, product=0x5043)
+                    pad = VirtualGamepad('PAIStation phone %d' % slot, product=0x5043)
                 except OSError as e:
-                    raise ValueError('La consola no puede crear el mando (%s). Ejecuta setup/permisos.sh.' % e.strerror)
+                    raise ValueError(tr('The console cannot create the gamepad (%s). Run: sudo paistation setup-permissions.', e.strerror))
                 entry = cls.pads[key] = {'pad': pad, 'slot': slot, 'users': 0, 'idle': None, 'drop': False}
             entry['users'] += 1
             entry['idle'] = None
@@ -2393,7 +2442,7 @@ class Remote:
         cls.phones[cid] = {'ws': ws, 'name': name, 'slot': entry['slot'], 'since': int(time.time()), 'rtt': None}
         log('remote: %s connected as controller %d' % (name, entry['slot']))
         try:
-            ws.send({'ok': True, 'token': token, 'mando': entry['slot'], 'consola': socket.gethostname()})
+            ws.send({'ok': True, 'token': token, 'slot': entry['slot'], 'console': socket.gethostname()})
             while True:
                 try:
                     msg = json.loads(ws.recv())
@@ -2420,7 +2469,7 @@ class Remote:
     def playing():
         r = RUNNER.running()
         game = LIBRARY.find(r['id']) if r else None
-        return {'juego': r['title'], 'color': SYSTEM[game['system']]['color']} if game else {'juego': None}
+        return {'game': r['title'], 'color': SYSTEM[game['system']]['color']} if game else {'game': None}
 
     @classmethod
     def state(cls):
@@ -2449,22 +2498,24 @@ class RemoteHandler(BaseHTTPRequestHandler):
         if path == '/ws':
             return self.websocket()
         if path in ('/', '/index.html'):
-            return self.send((WEB / 'mando.html').read_bytes(), ctype='text/html; charset=utf-8')
+            return self.send((WEB / 'gamepad.html').read_bytes(), ctype='text/html; charset=utf-8')
         if path == '/manifest.webmanifest':
-            return self.send(json.dumps(MANIFEST).encode(), ctype='application/manifest+json')
-        if path == '/icono.svg':
+            return self.send(json.dumps(manifest()).encode(), ctype='application/manifest+json')
+        if path == '/i18n.js':
+            return self.send(Language.script(), ctype='text/javascript; charset=utf-8')
+        if path == '/icon.svg':
             return self.send(ICON.encode(), ctype='image/svg+xml', cache=True)
         if path.startswith('/fonts/') and web_font(path):
             return self.send(web_font(path).read_bytes(), ctype='font/woff2', cache=True)
-        self.send({'error': 'no encontrado'}, 404)
+        self.send({'error': 'not found'}, 404)
 
     def websocket(self):
         key = self.headers.get('Sec-WebSocket-Key', '')
         origin = self.headers.get('Origin')
         if 'websocket' not in self.headers.get('Upgrade', '').lower() or not key:
-            return self.send({'error': 'Se esperaba un WebSocket'}, 400)
+            return self.send({'error': 'a WebSocket was expected'}, 400)
         if origin and urllib.parse.urlparse(origin).netloc != self.headers.get('Host'):
-            return self.send({'error': 'Origen no permitido'}, 403)  # pages from other sites can't drive the console
+            return self.send({'error': 'origin not allowed'}, 403)  # pages from other sites can't drive the console
         self.send_response(101)
         self.send_header('Upgrade', 'websocket')
         self.send_header('Connection', 'Upgrade')
@@ -2500,7 +2551,7 @@ def system_info():
         'audio': audio_output(),
         'clock_synced': clock_synced(),
         'throttled': throttled(),
-        'version': VERSION,
+        'version': VERSION, 'language': Language.current,
         'network': network(),
     }
 
@@ -2554,17 +2605,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(Controls.payload())
         if path == '/api/remote':
             return self.send(Remote.state())
+        if path == '/i18n.js':
+            return self.send(Language.script(), ctype='text/javascript; charset=utf-8')
         m = re.match(r'/art/([^/]+)/(boxart|snap|title)$', path)
         if m:
             game = LIBRARY.find(urllib.parse.unquote(m.group(1)))
             p = art_path(game, m.group(2)) if game else None
             if not p:
-                return self.send({'error': 'sin imagen'}, 404)
+                return self.send({'error': 'no image'}, 404)
             return self.send(p.read_bytes(), ctype=mimetypes.guess_type(p.name)[0] or 'image/png', cache=True)
         rel = 'index.html' if path in ('/', '') else path.lstrip('/')
         target = (WEB / rel).resolve()
         if WEB.resolve() not in target.parents or not target.is_file():
-            return self.send({'error': 'no encontrado'}, 404)
+            return self.send({'error': 'not found'}, 404)
         ctype = mimetypes.guess_type(target.name)[0] or 'application/octet-stream'
         if ctype.startswith('text/') or ctype.endswith('javascript'):
             ctype += '; charset=utf-8'
@@ -2580,22 +2633,22 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/launch':
                 game = LIBRARY.find(data.get('id'))
                 if not game:
-                    return self.send({'error': 'Juego no encontrado'}, 404)
+                    return self.send({'error': tr('Game not found')}, 404)
                 if not emulator_info(SYSTEM[game['system']])['installed']:
-                    return self.send({'error': 'El emulador no está instalado'}, 409)
+                    return self.send({'error': tr('The emulator is not installed')}, 409)
                 RUNNER.launch(game)
                 return self.send({'ok': True})
             if path == '/api/quit':
                 return self.send({'ok': RUNNER.quit()})
             if path == '/api/game':
                 if not LIBRARY.find(data.get('id')):
-                    return self.send({'error': 'Juego no encontrado'}, 404)
+                    return self.send({'error': tr('Game not found')}, 404)
                 STATE.update(data['id'], **{k: bool(data[k]) for k in ('favorite', 'hidden') if k in data})
                 return self.send(library_payload())
             if path == '/api/emulator-setting':
                 system = SYSTEM.get(data.get('system'))
                 if not system:
-                    return self.send({'error': 'Sistema desconocido'}, 404)
+                    return self.send({'error': tr('Unknown system')}, 404)
                 set_emulator_setting(system, data.get('id'), str(data.get('value')))
                 return self.send(library_payload())
             if path == '/api/covers':
@@ -2604,7 +2657,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/wifi/connect':
                 ssid = str(data.get('ssid') or '').strip()
                 if not ssid:
-                    return self.send({'error': 'Falta el nombre de la red'}, 400)
+                    return self.send({'error': tr('The network name is missing')}, 400)
                 Wifi.connect(ssid, data.get('password'), data.get('identity'))
                 return self.send(Wifi.state())
             if path == '/api/wifi/disconnect':
@@ -2631,7 +2684,7 @@ class Handler(BaseHTTPRequestHandler):
             if path in ('/api/controls', '/api/controls/reset'):
                 system = SYSTEM.get(data.get('system'))
                 if not system or not Controls.spec(system):
-                    return self.send({'error': 'Sistema desconocido'}, 404)
+                    return self.send({'error': tr('Unknown system')}, 404)
                 if path.endswith('reset'):
                     Controls.reset(system)
                 else:
@@ -2640,22 +2693,25 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/brightness':
                 light, _, top = backlight()
                 if not light:
-                    return self.send({'error': 'Sin control de brillo'}, 404)
+                    return self.send({'error': tr('No brightness control')}, 404)
                 value = max(1, min(top, int(data.get('value', top))))
                 (light / 'brightness').write_text(str(value))
                 return self.send({'value': value, 'max': top})
+            if path == '/api/language':
+                Language.set(data.get('language'))
+                return self.send({'language': Language.current})
             if path == '/api/power':
                 action = data.get('action')
                 commands = {'poweroff': ['systemctl', 'poweroff'], 'reboot': ['systemctl', 'reboot'],
                             'desktop': [str(APP / 'paistation'), 'exit']}
                 if action not in commands:
-                    return self.send({'error': 'Acción desconocida'}, 400)
+                    return self.send({'error': tr('Unknown action')}, 400)
                 subprocess.Popen(commands[action], start_new_session=True,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return self.send({'ok': True})
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
             return self.send({'error': str(e)}, 409)
-        return self.send({'error': 'no encontrado'}, 404)
+        return self.send({'error': 'not found'}, 404)
 
 
 UploadHandler.send = RemoteHandler.send = Handler.send
