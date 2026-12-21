@@ -19,6 +19,8 @@ Raspberry Pi 5 console, it also runs on a PC: what the hardware lacks (battery, 
   GET  /api/wifi[?rescan=1]    Wi-Fi networks and connection state
   POST /api/wifi/connect {ssid, password?, identity?} | /api/wifi/disconnect | /api/wifi/forget {ssid}
   POST /api/wifi/radio {enabled}
+  GET  /api/bluetooth          Bluetooth gamepads (paired and found nearby)
+  POST /api/bluetooth/scan | /api/bluetooth/power {enabled} | /api/bluetooth/device {mac, action: pair|connect|disconnect|forget}
   GET  /api/ssh, POST /api/ssh {enabled}
   GET  /api/upload, POST /api/upload {enabled}   game upload server on port 8080 (PIN protected)
   GET  /api/controls           per-emulator button mappings and special-button combinations
@@ -1880,6 +1882,189 @@ class Wifi:
         threading.Thread(target=cls.scan, daemon=True).start()
 
 
+# ── Bluetooth gamepads (BlueZ) ───────────────────────────────────────────────
+
+def btctl(*args, timeout=8, until=None):
+    """Run one bluetoothctl command. It waits forever when bluetoothd is not running, hence the timeout.
+    With an agent (--agent) it stays open until its timeout, so `until` ends it at the first line that
+    gives the command's result."""
+    try:
+        proc = subprocess.Popen(['bluetoothctl', *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    except OSError as e:
+        return 1, str(e)
+    lines = []
+    timer = threading.Timer(timeout + 2, proc.kill)
+    timer.start()
+    try:
+        for line in proc.stdout:
+            lines.append(re.sub(r'\x1b\[[0-9;]*m|\x01|\x02', '', line).rstrip())
+            if until and until.search(lines[-1]):
+                proc.terminate()
+                break
+        rc = proc.wait()
+    finally:
+        timer.cancel()
+        proc.stdout.close()
+    if rc == -signal.SIGKILL:
+        return 1, tr('Timed out')
+    if until:
+        rc = 0 if lines and until.search(lines[-1]) else 1
+    return rc, '\n'.join(lines).strip()
+
+
+BT_RESULT = re.compile(r'successful|Failed|Error|not available')
+
+
+def bt_fields(text):
+    """`bluetoothctl info` / `show` as {field: value} (the first value of repeated fields)."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r'\s+([\w .-]+?): (.*)$', line)
+        if m:
+            out.setdefault(m.group(1), m.group(2).strip())
+    return out
+
+
+GAMEPAD_NAME = re.compile(r'controller|gamepad|joy-?con|8bitdo|dualshock|dualsense|\bpad\b|joystick|xbox|stadia|nimbus', re.I)
+
+
+class Bluetooth:
+    """Pair, connect and forget Bluetooth gamepads. A paired gamepad is a gamepad like a USB one: the
+    emulators and the input bridge see it through the kernel. Only gamepads are listed: an office has
+    dozens of anonymous Bluetooth devices around."""
+    lock = threading.Lock()
+    devices = {}      # mac -> {mac, name, paired, connected, battery, gamepad}
+    refreshed = 0
+    refreshing = False
+    scan_proc = None
+    scan_until = 0
+    job = None        # {mac, name, action, running, ok, error}
+
+    @staticmethod
+    def available():
+        return any(Path('/sys/class/bluetooth').glob('hci*')) and run(['systemctl', 'is-active', 'bluetooth']) == 'active'
+
+    @classmethod
+    def refresh(cls):
+        cls.refreshing = True
+        try:
+            _, out = btctl('devices')
+            found = {}
+            for line in out.splitlines():
+                m = re.match(r'Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) (.*)$', line.strip())
+                if not m:
+                    continue
+                mac, name = m.groups()
+                old = cls.devices.get(mac)
+                # Devices without a name (their alias is the address) are not worth an `info` call
+                if re.fullmatch(r'(?:[0-9A-F]{2}-){5}[0-9A-F]{2}', name) and not (old and old['paired']):
+                    continue
+                if old and not old['paired'] and old['name'] == name:
+                    found[mac] = old  # an unpaired device doesn't change: no need to ask again
+                    continue
+                _, text = btctl('info', mac)
+                f = bt_fields(text)
+                battery = re.search(r'\((\d+)\)', f.get('Battery Percentage', ''))
+                gamepad = (f.get('Icon') in ('input-gaming', 'input-joystick')
+                           or f.get('Appearance', '').startswith(('0x03c4', '0x03c3')) or bool(GAMEPAD_NAME.search(name)))
+                found[mac] = {'mac': mac, 'name': f.get('Alias') or name, 'paired': f.get('Paired') == 'yes',
+                              'connected': f.get('Connected') == 'yes', 'battery': int(battery.group(1)) if battery else None,
+                              'gamepad': gamepad}
+            with cls.lock:
+                cls.devices, cls.refreshed = found, time.monotonic()
+        finally:
+            cls.refreshing = False
+
+    @classmethod
+    def scanning(cls):
+        return bool(cls.scan_proc and cls.scan_proc.poll() is None)
+
+    @classmethod
+    def scan(cls, seconds=30):
+        if not cls.available() or cls.scanning() or (cls.job and cls.job['running']):
+            return
+        cls.job = None  # a new search: the last error doesn't matter any more
+        try:
+            cls.scan_proc = subprocess.Popen(['bluetoothctl', '--timeout', str(seconds), 'scan', 'on'],
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            cls.scan_proc = None
+
+    @classmethod
+    def stop_scan(cls):
+        if cls.scanning():
+            cls.scan_proc.terminate()
+            try:
+                cls.scan_proc.wait(5)
+            except subprocess.TimeoutExpired:
+                cls.scan_proc.kill()
+
+    @classmethod
+    def state(cls):
+        if not cls.available():
+            return {'available': False}
+        if time.monotonic() - cls.refreshed > 1.5 and not cls.refreshing:
+            threading.Thread(target=cls.refresh, daemon=True).start()
+        _, show = btctl('show', timeout=3)
+        with cls.lock:
+            pads = [d for d in cls.devices.values() if d['gamepad'] or d['paired']]
+        pads.sort(key=lambda d: (not d['connected'], not d['paired'], d['name'].lower()))
+        return {'available': True, 'powered': bt_fields(show).get('Powered') == 'yes', 'scanning': cls.scanning(),
+                'devices': pads, 'job': cls.job}
+
+    @classmethod
+    def set_powered(cls, on):
+        if not on:
+            cls.stop_scan()
+        rc, out = btctl('power', 'on' if on else 'off')
+        if rc and on and 'Blocked' in out:
+            run(['rfkill', 'unblock', 'bluetooth'])  # soft-blocked (airplane mode): /dev/rfkill is the seat user's
+            rc, out = btctl('power', 'on')
+        if rc:
+            raise RuntimeError(tr('Could not change Bluetooth: %s', out.splitlines()[-1] if out else tr('permission denied')))
+        log('bluetooth: power %s' % ('on' if on else 'off'))
+
+    @classmethod
+    def start(cls, action, mac):
+        if not re.fullmatch(r'(?:[0-9A-F]{2}:){5}[0-9A-F]{2}', mac or ''):
+            raise RuntimeError(tr('Unknown device'))
+        if cls.job and cls.job['running']:
+            raise RuntimeError(tr('Already connecting to %s', cls.job['name']))
+        name = cls.devices.get(mac, {}).get('name', mac)
+        cls.job = {'mac': mac, 'name': name, 'action': action, 'running': True, 'ok': None, 'error': None}
+        threading.Thread(target=cls._run, args=(action, mac), daemon=True).start()
+
+    @classmethod
+    def _run(cls, action, mac):
+        steps = {'pair': [('pair', 40), ('trust', 8), ('connect', 20)], 'connect': [('connect', 20)],
+                 'disconnect': [('disconnect', 10)], 'forget': [('remove', 10)]}[action]
+        if action == 'pair':
+            cls.stop_scan()  # some gamepads fail to pair while the adapter is still discovering
+        ok, out = True, ''
+        for command, seconds in steps:
+            args = ['--timeout', str(seconds)]
+            if command == 'pair':
+                args += ['--agent', 'NoInputNoOutput']  # gamepads pair without a PIN ("just works")
+            rc, out = btctl(*args, command, mac, timeout=seconds, until=BT_RESULT)
+            ok = rc == 0 and not re.search(r'Failed|Error|not available', out)
+            if command == 'pair' and not ok and 'AlreadyExists' in out:
+                ok = True
+            if not ok:
+                break
+        error = None
+        if not ok:
+            if action == 'pair':
+                btctl('remove', mac)  # a half-done pairing makes the next try fail
+            reason = (out.splitlines() or [''])[-1]
+            error = (tr('The gamepad is not in pairing mode any more: try again')
+                     if action == 'pair' and re.search(r'not available|AuthenticationTimeout|Page Timeout', reason)
+                     else tr('Could not connect to %s', cls.job['name']))
+        log('bluetooth: %s %s -> %s' % (action, mac, 'ok' if ok else out.replace('\n', ' | ')[-200:]))
+        cls.job = dict(cls.job, running=False, ok=ok, error=error)
+        cls.refreshed = 0
+        cls.refresh()
+
+
 # ── SSH server switch ────────────────────────────────────────────────────────
 
 def ssh_state():
@@ -2597,6 +2782,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(system_info())
         if path == '/api/wifi':
             return self.send(Wifi.state(rescan='rescan' in self.path))
+        if path == '/api/bluetooth':
+            return self.send(Bluetooth.state())
         if path == '/api/ssh':
             return self.send(ssh_state())
         if path == '/api/upload':
@@ -2669,6 +2856,19 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/wifi/radio':
                 nmcli('radio', 'wifi', 'on' if data.get('enabled') else 'off')
                 return self.send(Wifi.state(rescan=True))
+            if path == '/api/bluetooth/scan':
+                Bluetooth.scan()
+                return self.send(Bluetooth.state())
+            if path == '/api/bluetooth/power':
+                Bluetooth.set_powered(bool(data.get('enabled')))
+                if data.get('enabled'):
+                    Bluetooth.scan()
+                return self.send(Bluetooth.state())
+            if path == '/api/bluetooth/device':
+                if data.get('action') not in ('pair', 'connect', 'disconnect', 'forget'):
+                    return self.send({'error': tr('Unknown action')}, 400)
+                Bluetooth.start(data['action'], str(data.get('mac') or '').upper())
+                return self.send(Bluetooth.state())
             if path == '/api/ssh':
                 ssh_set(bool(data.get('enabled')))
                 return self.send(ssh_state())

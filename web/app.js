@@ -378,7 +378,7 @@ function viewGame() {
 // [id, name]: the names go through t() when drawn
 const SECTIONS = [['library', 'Library'], ['upload', 'Upload games'], ['emulators', 'Emulators'], ['controls', 'Controls'],
   ['remote', 'Remote gamepad'], ['display', 'Display and sound'], ['language', 'Language'], ['power', 'Power'], ['wifi', 'Wi-Fi'],
-  ['ssh', 'SSH access'], ['system', 'System']];
+  ['bluetooth', 'Bluetooth'], ['ssh', 'SSH access'], ['system', 'System']];
 
 function sectionLibrary() {
   const games = S.lib.games;
@@ -723,6 +723,36 @@ function sectionWifi() {
     ${banner}${current}${list}`;
 }
 
+function sectionBluetooth() {
+  const b = S.bluetooth;
+  if (!b) return loading;
+  const head = (sub, btns = '') => `<div class="panel-head"><div><h1>Bluetooth</h1><p>${esc(sub)}</p></div><div class="btns">${btns}</div></div>`;
+  if (!b.available) return head(t('This console has no Bluetooth.')) + `<p class="note-line">${t('Gamepads connected by cable work without doing anything.')}</p>`;
+  const btns = (b.powered ? `<button class="btn small" data-act="btScan">${t('Look for gamepads')}</button>` : '')
+    + `<button class="btn small${b.powered ? '' : ' light'}" data-act="btPower">${b.powered ? t('Turn Bluetooth off') : t('Turn Bluetooth on')}</button>`;
+  if (!b.powered) return head(t('Bluetooth is off.'), btns);
+  const job = b.job;
+  let banner = '';
+  if (job?.running && ['pair', 'connect'].includes(job.action)) banner = `<div class="banner">${job.action === 'pair' ? t('Pairing «{device}»…', { device: esc(job.name) }) : t('Connecting to «{network}»…', { network: esc(job.name) })}</div>`;
+  else if (job && !job.ok) banner = `<div class="banner bad">${esc(job.error)}</div>`;
+  const busy = job?.running;
+  const paired = b.devices.filter((d) => d.paired).map((d) => {
+    const status = d.connected ? t('Connected') + (d.battery != null ? ` · ${d.battery} %` : '') : t('Not connected');
+    const forget = S.confirm === 'bt-' + d.mac ? t('Forget?') : t('Forget');
+    return `<div class="row bt"><span class="net-name">${esc(d.name)}</span><span class="val ${d.connected ? 'ok' : ''}">${esc(status)}</span>
+      <span class="btns">${busy ? '' : `<button class="btn small" data-act="btDevice" data-do="${d.connected ? 'disconnect' : 'connect'}" data-mac="${d.mac}">${d.connected ? t('Disconnect') : t('Connect')}</button>
+      <button class="btn small" data-act="btDevice" data-do="forget" data-mac="${d.mac}">${forget}</button>`}</span></div>`;
+  }).join('');
+  const found = b.devices.filter((d) => !d.paired).map((d) => `<button class="row act net" data-act="btDevice" data-do="pair" data-mac="${d.mac}"${busy ? ' disabled' : ''}>
+      <span class="net-name">${esc(d.name)}</span><span class="val">${t('Pair')}</span></button>`).join('');
+  const nconn = b.devices.filter((d) => d.connected).length;
+  const sub = nconn ? tn(nconn, '{n} gamepad connected', '{n} gamepads connected') : t('No gamepad connected.');
+  return head(sub, btns) + banner
+    + (paired ? `<div class="section-head"><span class="label">${t('My gamepads')}</span><span class="note">${t('They connect by themselves when you turn them on')}</span></div><div class="rows">${paired}</div>` : '')
+    + `<div class="section-head"><span class="label">${t('Gamepads nearby')}</span><span class="note">${b.scanning ? t('Searching…') : t('Tap a gamepad to pair it')}</span></div>
+    <div class="rows">${found || `<p class="note-line">${b.scanning ? t('Put the gamepad in pairing mode: it usually means holding its central button and another one (Share, Sync, Y…) until its light blinks fast.') : t('Press «Look for gamepads» with the gamepad in pairing mode.')}</p>`}</div>`;
+}
+
 function sectionSsh() {
   const x = S.ssh;
   if (!x) return loading;
@@ -906,7 +936,7 @@ async function wifiConnect(ssid, security, known) {
 
 function sectionBody() {
   return { library: sectionLibrary, upload: sectionUpload, emulators: sectionEmulators, controls: sectionControls, remote: sectionRemote, display: sectionDisplay,
-    language: sectionLanguage, power: sectionPower, wifi: sectionWifi, ssh: sectionSsh, system: sectionSystem }[S.section]();
+    language: sectionLanguage, power: sectionPower, wifi: sectionWifi, bluetooth: sectionBluetooth, ssh: sectionSsh, system: sectionSystem }[S.section]();
 }
 
 function viewSettings() {
@@ -1062,7 +1092,7 @@ function cycleSection(dir) {
 const SECTION_DATA = {
   display: ['/api/system', 'sys'], power: ['/api/system', 'sys'], system: ['/api/system', 'sys'],
   wifi: ['/api/wifi', 'wifi'], ssh: ['/api/ssh', 'ssh'], upload: ['/api/upload', 'upload'], controls: ['/api/controls', 'controls'],
-  remote: ['/api/remote', 'remote'],
+  remote: ['/api/remote', 'remote'], bluetooth: ['/api/bluetooth', 'bluetooth'],
 };
 
 async function loadSection(rescan = false) {
@@ -1073,6 +1103,10 @@ async function loadSection(rescan = false) {
   if (!data || S.section !== section) return;
   if (section === 'wifi' && S.wifi?.job?.running && data.job && !data.job.running) {
     toast(data.job.ok ? t('Connected to «{network}»', { network: data.job.ssid }) : data.job.error, !data.job.ok);
+  }
+  if (section === 'bluetooth' && S.bluetooth?.job?.running && data.job && !data.job.running && data.job.ok) {
+    const done = { pair: t('«{device}» is paired', { device: data.job.name }), connect: t('«{device}» is connected', { device: data.job.name }) }[data.job.action];
+    if (done) toast(done);
   }
   S[spec[1]] = data;
   if (S.view === 'settings') updatePanel();
@@ -1085,7 +1119,7 @@ async function refreshSection() {
 
 // Live sections (Wi-Fi scan and connection, uploads in progress) refresh themselves while open
 setInterval(() => {
-  if (S.view === 'settings' && ['wifi', 'upload', 'ssh', 'remote'].includes(S.section) && !document.hidden) loadSection();
+  if (S.view === 'settings' && ['wifi', 'bluetooth', 'upload', 'ssh', 'remote'].includes(S.section) && !document.hidden) loadSection();
 }, 2000);
 
 const idOf = (el) => el?.dataset.id || current()?.id;
@@ -1140,6 +1174,23 @@ const ACTIONS = {
     if (S.confirm !== 'forget') { S.confirm = 'forget'; updatePanel(); return; }
     S.confirm = null;
     try { S.wifi = await api.post('/api/wifi/forget', { ssid: el.dataset.ssid }); updatePanel(); } catch (e) { toast(e.message, true); }
+  },
+  async btScan() {
+    try { S.bluetooth = await api.post('/api/bluetooth/scan'); updatePanel(); } catch (e) { toast(e.message, true); }
+  },
+  async btPower() {
+    try { S.bluetooth = await api.post('/api/bluetooth/power', { enabled: !S.bluetooth?.powered }); updatePanel(); } catch (e) { toast(e.message, true); }
+  },
+  async btDevice(el) {
+    const { do: action, mac } = el.dataset;
+    if (action === 'forget' && S.confirm !== 'bt-' + mac) {
+      S.confirm = 'bt-' + mac;
+      updatePanel();
+      setTimeout(() => { if (S.confirm === 'bt-' + mac) { S.confirm = null; updatePanel(); } }, 4000);
+      return;
+    }
+    S.confirm = null;
+    try { S.bluetooth = await api.post('/api/bluetooth/device', { mac, action }); updatePanel(); } catch (e) { toast(e.message, true); }
   },
   async sshToggle() {
     const on = S.ssh?.enabled && S.ssh?.active;

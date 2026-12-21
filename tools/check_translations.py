@@ -62,7 +62,7 @@ def used_texts():
 def needs_translation(text):
     # Button names, numbers and proper names read the same in every language
     return bool(re.search(r'[A-Za-z]{2}', text)) and text not in {
-        'Start', 'Select', 'OpenGL', 'Vulkan', 'Internet', 'Wi-Fi', 'Normal', 'Australia',
+        'Start', 'Select', 'OpenGL', 'Vulkan', 'Internet', 'Wi-Fi', 'Bluetooth', 'Normal', 'Australia',
         'Español', 'English', 'Français', 'Deutsch', 'Italiano', 'Nederlands'}
 
 

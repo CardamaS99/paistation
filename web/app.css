@@ -193,6 +193,8 @@ body.pad .focus { outline: 3px solid var(--accent); outline-offset: 3px; }
 .row .val.warn { color: var(--warn); }
 .row .val.plain { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .detail .row { min-height: 40px; }
+.row.bt .net-name { flex: 1; }
+.row.bt .btns { gap: 8px; }
 .toggle { display: block; width: 48px; height: 28px; border-radius: 14px; background: var(--line-2); position: relative; flex: none; transition: background .15s; }
 .toggle::after { content: ''; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
 .toggle.on { background: var(--accent); }

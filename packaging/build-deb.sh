@@ -70,7 +70,7 @@ Homepage: https://github.com/CardamaS99/paistation
 Depends: python3, curl, chromium | chromium-browser | google-chrome-stable, python3-qrcode, python3-py7zr,
  python3-pil, mgba-qt, dolphin-emu, libsdl2-2.0-0, libpng16-16t64, zlib1g, libspeexdsp1, libsamplerate0,
  libopengl0, libglx0, libfreetype6, libzstd1, libstdc++6
-Recommends: network-manager
+Recommends: network-manager, bluez
 Installed-Size: $(du -sk "$STAGE" | cut -f1)
 Description: handheld emulation console interface for the Raspberry Pi 5
  Full-screen game library driven by gamepad or touch, which opens each game

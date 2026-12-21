@@ -8,6 +8,7 @@ The interface of a handheld emulation console built with a **Raspberry Pi 5**, a
 - **One gamepad for everything:** the console writes each emulator's configuration before opening the game. The special **★** button saves or loads a state, pauses or quits (**★ + SELECT**). Everything can be changed in Settings › Controls.
 - **Upload games from your phone or PC** through a PIN-protected web page (with a QR code). `.zip` and `.7z` files are accepted.
 - **Your phone as a gamepad:** up to 4 phones over Wi-Fi, for multiplayer.
+- **Bluetooth gamepads:** pair, connect and forget them from Settings › Bluetooth.
 - **Console settings:** Wi-Fi (eduroam too), SSH, brightness, battery and power, with no keyboard or mouse.
 - **Galician, Spanish or English:** Settings › Language changes the interface, the upload page and the phone gamepad. Spanish is the default.
 
@@ -109,6 +110,7 @@ cd ~/paistation && git pull && paistation emulators && paistation restart
   - The first time it asks for the PIN; after that it connects by itself.
   - On iPhone, open the QR code in Safari and add the page to the Home Screen to hide the bars.
   - Up to 4 phones. If one drops, its gamepad is kept for a minute.
+- **Bluetooth gamepads** (Settings › Bluetooth): put the gamepad in pairing mode, press «Look for gamepads» and tap it. Once paired it connects by itself when turned on. Only gamepads are listed. A DualShock 3 needs a cable to pair, so it is not supported.
 - **SSH access** (Settings › SSH access): turns on the SSH server and shows how to connect, handy when the case is closed.
 
 Details about the gamepad, each emulator's profile and the combinations are in [CONTROLS.md](CONTROLS.md).
@@ -117,7 +119,7 @@ Details about the gamepad, each emulator's profile and the combinations are in [
 
 | File | What it does |
 |---|---|
-| `server.py` | Server on `127.0.0.1:8777`, Python standard library only. Finds and recognises the games, opens and closes the emulators, writes their configuration and turns ★ combinations into each emulator's shortcuts. It also handles the battery, Wi-Fi, SSH and the upload (port 8080) and remote gamepad (8081) servers. |
+| `server.py` | Server on `127.0.0.1:8777`, Python standard library only. Finds and recognises the games, opens and closes the emulators, writes their configuration and turns ★ combinations into each emulator's shortcuts. It also handles the battery, Wi-Fi, Bluetooth, SSH and the upload (port 8080) and remote gamepad (8081) servers. |
 | `systems.json` | Systems and emulators: folder, formats, how each emulator is launched, the settings the console fixes before every game (`preset`) and the ones that can be changed from the interface. Adding a system only means editing this file. Several systems can share an emulator (`"use"`), and `"arch"` switches emulator by processor (ARMSX2 on ARM, PCSX2 on PC). |
 | `web/` | The interface (HTML, CSS and dependency-free JavaScript), the upload page (`upload.html`) and the phone gamepad (`gamepad.html`). `i18n.js` and `i18n/` hold the languages. |
 | `paistation` | The command: opens the console (server + full-screen Chromium) and does the setup (`install`, `emulators`, `setup-permissions`, `autostart`). |
@@ -134,7 +136,7 @@ Details about the gamepad, each emulator's profile and the combinations are in [
 - **Server log:** `/tmp/paistation.log`.
 - **Emulators:** `~/Emulators`, with their configuration in `~/Emulators/data` (PS2) or in each one's usual folders (`~/.config/…`).
 
-**Development screens:** `http://127.0.0.1:8777/#game=<id>` and `#settings=<section>` open a screen directly. The sections are `library`, `upload`, `emulators`, `controls`, `remote`, `display`, `language`, `power`, `wifi`, `ssh` and `system`.
+**Development screens:** `http://127.0.0.1:8777/#game=<id>` and `#settings=<section>` open a screen directly. The sections are `library`, `upload`, `emulators`, `controls`, `remote`, `display`, `language`, `power`, `wifi`, `bluetooth`, `ssh` and `system`.
 
 **Recovery after a restart:** if the server restarts with a game open, on start-up it takes back the emulator that is still running, with the ★ combinations, the three-finger exit and the play time.
 
