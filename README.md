@@ -8,7 +8,7 @@ The interface of a handheld emulation console built with a **Raspberry Pi 5**, a
 - **One gamepad for everything:** the console writes each emulator's configuration before opening the game. The special **★** button saves or loads a state, pauses or quits (**★ + SELECT**). Everything can be changed in Settings › Controls.
 - **Upload games from your phone or PC** through a PIN-protected web page (with a QR code). `.zip` and `.7z` files are accepted.
 - **Your phone as a gamepad:** up to 4 phones over Wi-Fi, for multiplayer.
-- **Bluetooth gamepads:** pair, connect and forget them from Settings › Bluetooth.
+- **Bluetooth gamepads and headphones:** pair, connect and forget them from Settings › Bluetooth. The sound moves to the headphones when they connect.
 - **Console settings:** Wi-Fi (eduroam too), SSH, brightness, battery and power, with no keyboard or mouse.
 - **Galician, Spanish or English:** Settings › Language changes the interface, the upload page and the phone gamepad. Spanish is the default.
 
@@ -110,7 +110,7 @@ cd ~/paistation && git pull && paistation emulators && paistation restart
   - The first time it asks for the PIN; after that it connects by itself.
   - On iPhone, open the QR code in Safari and add the page to the Home Screen to hide the bars.
   - Up to 4 phones. If one drops, its gamepad is kept for a minute.
-- **Bluetooth gamepads** (Settings › Bluetooth): put the gamepad in pairing mode, press «Look for gamepads» and tap it. Once paired it connects by itself when turned on. Only gamepads are listed. A DualShock 3 needs a cable to pair, so it is not supported.
+- **Bluetooth gamepads and headphones** (Settings › Bluetooth): put the device in pairing mode, press «Look for devices» and tap it. Once paired it connects by itself when turned on, and headphones become the sound output, also for a game already open. Only gamepads and headphones are listed. A DualShock 3 needs a cable to pair, so it is not supported.
 - **SSH access** (Settings › SSH access): turns on the SSH server and shows how to connect, handy when the case is closed.
 
 Details about the gamepad, each emulator's profile and the combinations are in [CONTROLS.md](CONTROLS.md).

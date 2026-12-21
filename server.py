@@ -19,7 +19,7 @@ Raspberry Pi 5 console, it also runs on a PC: what the hardware lacks (battery, 
   GET  /api/wifi[?rescan=1]    Wi-Fi networks and connection state
   POST /api/wifi/connect {ssid, password?, identity?} | /api/wifi/disconnect | /api/wifi/forget {ssid}
   POST /api/wifi/radio {enabled}
-  GET  /api/bluetooth          Bluetooth gamepads (paired and found nearby)
+  GET  /api/bluetooth          Bluetooth gamepads and headphones (paired and found nearby)
   POST /api/bluetooth/scan | /api/bluetooth/power {enabled} | /api/bluetooth/device {mac, action: pair|connect|disconnect|forget}
   GET  /api/ssh, POST /api/ssh {enabled}
   GET  /api/upload, POST /api/upload {enabled}   game upload server on port 8080 (PIN protected)
@@ -1882,7 +1882,7 @@ class Wifi:
         threading.Thread(target=cls.scan, daemon=True).start()
 
 
-# ── Bluetooth gamepads (BlueZ) ───────────────────────────────────────────────
+# ── Bluetooth gamepads and headphones (BlueZ) ──────────────────────────────────────────
 
 def btctl(*args, timeout=8, until=None):
     """Run one bluetoothctl command. It waits forever when bluetoothd is not running, hence the timeout.
@@ -1929,11 +1929,12 @@ GAMEPAD_NAME = re.compile(r'controller|gamepad|joy-?con|8bitdo|dualshock|dualsen
 
 
 class Bluetooth:
-    """Pair, connect and forget Bluetooth gamepads. A paired gamepad is a gamepad like a USB one: the
-    emulators and the input bridge see it through the kernel. Only gamepads are listed: an office has
-    dozens of anonymous Bluetooth devices around."""
+    """Pair, connect and forget Bluetooth gamepads and headphones. A paired gamepad is a gamepad like a
+    USB one: the emulators and the input bridge see it through the kernel. Headphones become PipeWire's
+    sound output when they connect. Only those two kinds are listed: an office has dozens of anonymous
+    Bluetooth devices around."""
     lock = threading.Lock()
-    devices = {}      # mac -> {mac, name, paired, connected, battery, gamepad}
+    devices = {}      # mac -> {mac, name, kind: gamepad|audio|None, paired, connected, battery}
     refreshed = 0
     refreshing = False
     scan_proc = None
@@ -1965,11 +1966,16 @@ class Bluetooth:
                 _, text = btctl('info', mac)
                 f = bt_fields(text)
                 battery = re.search(r'\((\d+)\)', f.get('Battery Percentage', ''))
-                gamepad = (f.get('Icon') in ('input-gaming', 'input-joystick')
-                           or f.get('Appearance', '').startswith(('0x03c4', '0x03c3')) or bool(GAMEPAD_NAME.search(name)))
-                found[mac] = {'mac': mac, 'name': f.get('Alias') or name, 'paired': f.get('Paired') == 'yes',
-                              'connected': f.get('Connected') == 'yes', 'battery': int(battery.group(1)) if battery else None,
-                              'gamepad': gamepad}
+                icon = f.get('Icon', '')
+                if (icon in ('input-gaming', 'input-joystick') or f.get('Appearance', '').startswith(('0x03c4', '0x03c3'))
+                        or GAMEPAD_NAME.search(name)):
+                    kind = 'gamepad'
+                elif icon in ('audio-headset', 'audio-headphones', 'audio-card') or 'Audio Sink' in text:
+                    kind = 'audio'
+                else:
+                    kind = None
+                found[mac] = {'mac': mac, 'name': f.get('Alias') or name, 'kind': kind, 'paired': f.get('Paired') == 'yes',
+                              'connected': f.get('Connected') == 'yes', 'battery': int(battery.group(1)) if battery else None}
             with cls.lock:
                 cls.devices, cls.refreshed = found, time.monotonic()
         finally:
@@ -2007,7 +2013,7 @@ class Bluetooth:
             threading.Thread(target=cls.refresh, daemon=True).start()
         _, show = btctl('show', timeout=3)
         with cls.lock:
-            pads = [d for d in cls.devices.values() if d['gamepad'] or d['paired']]
+            pads = [d for d in cls.devices.values() if d['kind'] or d['paired']]
         pads.sort(key=lambda d: (not d['connected'], not d['paired'], d['name'].lower()))
         return {'available': True, 'powered': bt_fields(show).get('Powered') == 'yes', 'scanning': cls.scanning(),
                 'devices': pads, 'job': cls.job}
@@ -2056,13 +2062,35 @@ class Bluetooth:
             if action == 'pair':
                 btctl('remove', mac)  # a half-done pairing makes the next try fail
             reason = (out.splitlines() or [''])[-1]
-            error = (tr('The gamepad is not in pairing mode any more: try again')
+            error = (tr('The device is not in pairing mode any more: try again')
                      if action == 'pair' and re.search(r'not available|AuthenticationTimeout|Page Timeout', reason)
                      else tr('Could not connect to %s', cls.job['name']))
         log('bluetooth: %s %s -> %s' % (action, mac, 'ok' if ok else out.replace('\n', ' | ')[-200:]))
+        if ok and action in ('pair', 'connect') and cls.devices.get(mac, {}).get('kind') == 'audio':
+            sound_to_bluetooth(mac)
         cls.job = dict(cls.job, running=False, ok=ok, error=error)
         cls.refreshed = 0
         cls.refresh()
+
+
+def sound_to_bluetooth(mac, wait=8):
+    """Make the headphones PipeWire's default output; games already open follow it. Their sink shows
+    up a few seconds after the connection. When they go, PipeWire falls back to the previous output."""
+    env = dict(os.environ, XDG_RUNTIME_DIR='/run/user/%d' % os.getuid())
+    prefix = 'bluez_output.' + mac.replace(':', '_')
+    for _ in range(wait * 2):
+        try:
+            nodes = json.loads(subprocess.run(['pw-dump'], capture_output=True, text=True, timeout=5, env=env).stdout or '[]')
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return
+        for node in nodes:
+            props = (node.get('info') or {}).get('props') or {}
+            if props.get('media.class') == 'Audio/Sink' and str(props.get('node.name', '')).startswith(prefix):
+                subprocess.run(['wpctl', 'set-default', str(node['id'])], capture_output=True, timeout=5, env=env)
+                log('bluetooth: sound output -> %s' % props.get('node.description'))
+                return
+        time.sleep(0.5)
+    log('bluetooth: no sound output for %s' % mac)
 
 
 # ── SSH server switch ────────────────────────────────────────────────────────

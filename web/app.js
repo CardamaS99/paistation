@@ -727,8 +727,8 @@ function sectionBluetooth() {
   const b = S.bluetooth;
   if (!b) return loading;
   const head = (sub, btns = '') => `<div class="panel-head"><div><h1>Bluetooth</h1><p>${esc(sub)}</p></div><div class="btns">${btns}</div></div>`;
-  if (!b.available) return head(t('This console has no Bluetooth.')) + `<p class="note-line">${t('Gamepads connected by cable work without doing anything.')}</p>`;
-  const btns = (b.powered ? `<button class="btn small" data-act="btScan">${t('Look for gamepads')}</button>` : '')
+  if (!b.available) return head(t('This console has no Bluetooth.')) + `<p class="note-line">${t('Gamepads and headphones connected by cable work without doing anything.')}</p>`;
+  const btns = (b.powered ? `<button class="btn small" data-act="btScan">${t('Look for devices')}</button>` : '')
     + `<button class="btn small${b.powered ? '' : ' light'}" data-act="btPower">${b.powered ? t('Turn Bluetooth off') : t('Turn Bluetooth on')}</button>`;
   if (!b.powered) return head(t('Bluetooth is off.'), btns);
   const job = b.job;
@@ -736,21 +736,22 @@ function sectionBluetooth() {
   if (job?.running && ['pair', 'connect'].includes(job.action)) banner = `<div class="banner">${job.action === 'pair' ? t('Pairing «{device}»…', { device: esc(job.name) }) : t('Connecting to «{network}»…', { network: esc(job.name) })}</div>`;
   else if (job && !job.ok) banner = `<div class="banner bad">${esc(job.error)}</div>`;
   const busy = job?.running;
+  const kind = (d) => ({ gamepad: t('Gamepad'), audio: t('Headphones') }[d.kind] || t('Other'));
   const paired = b.devices.filter((d) => d.paired).map((d) => {
     const status = d.connected ? t('Connected') + (d.battery != null ? ` · ${d.battery} %` : '') : t('Not connected');
     const forget = S.confirm === 'bt-' + d.mac ? t('Forget?') : t('Forget');
-    return `<div class="row bt"><span class="net-name">${esc(d.name)}</span><span class="val ${d.connected ? 'ok' : ''}">${esc(status)}</span>
+    return `<div class="row bt"><span class="net-name">${esc(d.name)}<span class="badge">${kind(d)}</span></span><span class="val ${d.connected ? 'ok' : ''}">${esc(status)}</span>
       <span class="btns">${busy ? '' : `<button class="btn small" data-act="btDevice" data-do="${d.connected ? 'disconnect' : 'connect'}" data-mac="${d.mac}">${d.connected ? t('Disconnect') : t('Connect')}</button>
       <button class="btn small" data-act="btDevice" data-do="forget" data-mac="${d.mac}">${forget}</button>`}</span></div>`;
   }).join('');
   const found = b.devices.filter((d) => !d.paired).map((d) => `<button class="row act net" data-act="btDevice" data-do="pair" data-mac="${d.mac}"${busy ? ' disabled' : ''}>
-      <span class="net-name">${esc(d.name)}</span><span class="val">${t('Pair')}</span></button>`).join('');
+      <span class="net-name">${esc(d.name)}<span class="badge">${kind(d)}</span></span><span class="val">${t('Pair')}</span></button>`).join('');
   const nconn = b.devices.filter((d) => d.connected).length;
-  const sub = nconn ? tn(nconn, '{n} gamepad connected', '{n} gamepads connected') : t('No gamepad connected.');
+  const sub = nconn ? tn(nconn, '{n} device connected', '{n} devices connected') : t('Nothing connected.');
   return head(sub, btns) + banner
-    + (paired ? `<div class="section-head"><span class="label">${t('My gamepads')}</span><span class="note">${t('They connect by themselves when you turn them on')}</span></div><div class="rows">${paired}</div>` : '')
-    + `<div class="section-head"><span class="label">${t('Gamepads nearby')}</span><span class="note">${b.scanning ? t('Searching…') : t('Tap a gamepad to pair it')}</span></div>
-    <div class="rows">${found || `<p class="note-line">${b.scanning ? t('Put the gamepad in pairing mode: it usually means holding its central button and another one (Share, Sync, Y…) until its light blinks fast.') : t('Press «Look for gamepads» with the gamepad in pairing mode.')}</p>`}</div>`;
+    + (paired ? `<div class="section-head"><span class="label">${t('My devices')}</span><span class="note">${t('They connect by themselves when you turn them on')}</span></div><div class="rows">${paired}</div>` : '')
+    + `<div class="section-head"><span class="label">${t('Nearby gamepads and headphones')}</span><span class="note">${b.scanning ? t('Searching…') : t('Tap one to pair it')}</span></div>
+    <div class="rows">${found || `<p class="note-line">${b.scanning ? t('Put the gamepad or headphones in pairing mode. A gamepad: hold its central button and another one (Share, Sync, Y…) until its light blinks fast. Headphones: hold the power button until the light blinks, or press the button on the case.') : t('Press «Look for devices» with the gamepad or headphones in pairing mode.')}</p>`}</div>`;
 }
 
 function sectionSsh() {
