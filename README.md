@@ -72,7 +72,7 @@ cd ~/paistation
 
 With `./install.sh --autostart` the console also opens at login, handy if the PC will work as a console.
 
-When it finishes, log out and back in. Then open **PAIStation** from the applications menu or with `paistation`. It opens full screen: to get back to the desktop, go to Settings › System › Exit to desktop or press Alt+F4.
+When it finishes, log out and back in. Then open **PAIStation** from the applications menu or with `paistation`. It opens full screen: to get back to the desktop, go to Settings › System › Exit to desktop or press Alt+F4. To have it in a window instead, turn off Settings › Display and sound › Full screen. The mouse pointer shows while you use the mouse.
 
 To update:
 

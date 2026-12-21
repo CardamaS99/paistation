@@ -611,19 +611,22 @@ function renderSheet() {
 }
 
 function sectionDisplay() {
+  const handheld = /^Raspberry Pi/.test(S.sys?.model || '');  // the handheld itself; anything else is a PC
   const bright = brightnessCard() || `<p class="note-line">${t('This screen has no brightness control.')}</p>`;
   return `<div class="panel-head"><div><h1>${t('Display and sound')}</h1><p>${t('Changes apply right away.')}</p></div></div>
     ${bright}
     <div class="section-head"><span class="label">${t('Screen')}</span></div>
     <div class="rows">
+      ${handheld ? '' : `<button class="row act big" data-act="fullscreenToggle"><span>${t('Full screen')}</span><i class="toggle${S.sys?.fullscreen === false ? '' : ' on'}"></i></button>`}
       <div class="row"><span>${t('Resolution')}</span><span class="val">${screen.width} × ${screen.height}</span></div>
-      <div class="row"><span>${t('Orientation')}</span><span class="val">${t('Landscape · rotated 90°')}</span></div>
-      <div class="row"><span>${t('Touch')}</span><span class="val">${t('Native, multi-touch')}</span></div>
+      ${handheld ? `<div class="row"><span>${t('Orientation')}</span><span class="val">${t('Landscape · rotated 90°')}</span></div>
+      <div class="row"><span>${t('Touch')}</span><span class="val">${t('Native, multi-touch')}</span></div>` : ''}
     </div>
+    ${handheld ? '' : `<p class="note-line">${t('Without full screen the console opens in a window. Changing it reopens the console.')}</p>`}
     <div class="section-head"><span class="label">${t('Sound')}</span></div>
     ${volumeCard()}
     <div class="rows"><div class="row"><span>${t('Output')}</span><span class="val ${S.sys?.audio ? '' : 'warn'}">${esc(S.sys?.audio || t('None'))}</span></div></div>
-    ${S.sys?.audio ? '' : `<p class="note-line">${t('The Pi 5 has no analog audio output: sound goes out through HDMI, USB or Bluetooth.')}</p>`}`;
+    ${S.sys?.audio || !handheld ? '' : `<p class="note-line">${t('The Pi 5 has no analog audio output: sound goes out through HDMI, USB or Bluetooth.')}</p>`}`;
 }
 
 // Volume of the sound output, in Settings and in the pause menu
@@ -1269,6 +1272,12 @@ const ACTIONS = {
     S.confirm = null;
     try { S.ssh = await api.post('/api/ssh', { enabled: !on }); updatePanel(); } catch (e) { toast(e.message, true); }
   },
+  async fullscreenToggle() {
+    try {
+      await api.post('/api/fullscreen', { enabled: S.sys?.fullscreen === false });
+      toast(t('Reopening the console…'));
+    } catch (e) { toast(e.message, true); }
+  },
   async uploadToggle() {
     try { S.upload = await api.post('/api/upload', { enabled: !S.upload?.enabled }); updatePanel(); } catch (e) { toast(e.message, true); }
   },
@@ -1400,10 +1409,14 @@ app.addEventListener('click', (e) => {
   if (fn) fn(el);
 });
 
+// The mouse pointer shows while the mouse is in use (on a PC); never for the touch screen or a gamepad
+document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') document.body.classList.add('mouse'); });
+
 // Holding the logo for 3 s reloads the interface (handy while developing on the device)
 let holdTimer;
 app.addEventListener('pointerdown', (e) => {
   document.body.classList.remove('pad');
+  if (e.pointerType !== 'mouse') document.body.classList.remove('mouse');
   if (e.target.closest('[data-hold="reload"]')) holdTimer = setTimeout(() => location.reload(), 3000);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => app.addEventListener(t, () => clearTimeout(holdTimer)));
@@ -1421,6 +1434,7 @@ function moveFocus(dir) {
 
 function press(b) {
   document.body.classList.add('pad');
+  document.body.classList.remove('mouse');
   if (running() && !paused()) return;
   if (KB.open) return kbButton(b);
   if (nudgeSlider(b)) return;

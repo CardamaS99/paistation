@@ -1,7 +1,7 @@
 #!/bin/bash
 # PAIStation launcher: the backend (server.py) plus Chromium in kiosk mode, and the setup steps.
 # Usage: paistation [command]
-#   start                 backend if needed + browser at full screen (default; used at login)
+#   start                 backend if needed + browser at full screen or in a window (Settings › Display)
 #   restart               restart both (after copying a new version)
 #   stop                  close both
 #   exit                  close only the browser, back to the desktop
@@ -14,6 +14,7 @@ DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SELF="$DIR/paistation"
 URL="http://127.0.0.1:${PAISTATION_PORT:-8777}/"
 PAGE="${PAISTATION_PAGE:-$URL}"  # e.g. PAISTATION_PAGE=http://127.0.0.1:8777/#settings=controls to open a screen directly
+SETTINGS="${PAISTATION_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/paistation}/settings.json"  # written by server.py
 
 # Started from SSH (as when deploying) there is no session environment: use the screen's own
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -71,8 +72,11 @@ start_browser() {
   stop_browser
   local ozone=x11
   [ -n "${WAYLAND_DISPLAY:-}" ] && ozone=wayland
+  # Full screen with no way out (the console), or an ordinary window on a PC
+  local mode=(--kiosk "$PAGE")
+  grep -Eqs '"fullscreen": *false' "$SETTINGS" && mode=(--app="$PAGE" --window-size=1280,800)
   setsid "$BROWSER" \
-    --kiosk \
+    "${mode[@]}" \
     --ozone-platform="$ozone" \
     --user-data-dir="$PROFILE" \
     --no-first-run \
@@ -84,7 +88,7 @@ start_browser() {
     --disable-pinch \
     --overscroll-history-navigation=0 \
     --touch-events=enabled \
-    "$PAGE" > /tmp/paistation-kiosk.log 2>&1 < /dev/null &
+    > /tmp/paistation-kiosk.log 2>&1 < /dev/null &
 }
 
 desktop_entry() {

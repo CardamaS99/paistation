@@ -474,5 +474,7 @@
  "To leave a game and come back here: {combo}.": "Para salir de un juego y volver aquí: {combo}.",
  "Volume": "Volumen",
  "Changes apply when you continue the game.": "Los cambios se aplican al continuar el juego.",
- "★ combinations apply when you continue; button changes, the next time the game opens.": "Las combinaciones con ★ se aplican al continuar; los cambios de botones, la próxima vez que se abra el juego."
+ "★ combinations apply when you continue; button changes, the next time the game opens.": "Las combinaciones con ★ se aplican al continuar; los cambios de botones, la próxima vez que se abra el juego.",
+ "Without full screen the console opens in a window. Changing it reopens the console.": "Sin pantalla completa, la consola se abre en una ventana. Al cambiarlo, la consola se vuelve a abrir.",
+ "Reopening the console…": "Volviendo a abrir la consola…"
 }

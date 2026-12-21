@@ -18,6 +18,7 @@ Raspberry Pi 5 console, it also runs on a PC: what the hardware lacks (battery, 
   POST /api/brightness {value}
   POST /api/power    {action}  poweroff | reboot | desktop
   POST /api/language {language}  gl | es | en, for the pages and this server's messages (GET /i18n.js)
+  POST /api/fullscreen {enabled}  open the console at full screen or in a window (reopens the browser)
   GET  /api/wifi[?rescan=1]    Wi-Fi networks and connection state
   POST /api/wifi/connect {ssid, password?, identity?} | /api/wifi/disconnect | /api/wifi/forget {ssid}
   POST /api/wifi/radio {enabled}
@@ -82,6 +83,30 @@ for d in (COVERS, CACHE, LOGS):
     d.mkdir(parents=True, exist_ok=True)
 
 
+# ── Settings ──────────────────────────────────────────────────────────────────
+
+class Settings:
+    """The choices that outlive the console (settings.json): the language, whether it opens at full screen.
+    The `paistation` launcher reads the latter too."""
+    FILE = DATA / 'settings.json'
+
+    @classmethod
+    def read(cls):
+        try:
+            d = json.loads(cls.FILE.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        return d if isinstance(d, dict) else {}
+
+    @classmethod
+    def write(cls, **values):
+        d = cls.read()
+        d.update(values)
+        tmp = cls.FILE.with_suffix('.tmp')
+        tmp.write_text(json.dumps(d), encoding='utf-8')
+        tmp.replace(cls.FILE)
+
+
 # ── Interface language ────────────────────────────────────────────────────────
 
 class Language:
@@ -89,24 +114,18 @@ class Language:
     The code speaks English; web/i18n/<language>.json translates the pages (see web/i18n.js) and the
     messages this server sends them."""
     CHOICES = ('gl', 'es', 'en')
-    FILE = DATA / 'settings.json'
     dictionaries = {}
 
     @classmethod
     def load(cls):
-        try:
-            lang = json.loads(cls.FILE.read_text(encoding='utf-8')).get('language')
-        except (OSError, ValueError):
-            lang = None
+        lang = Settings.read().get('language')
         return lang if lang in cls.CHOICES else 'es'
 
     @classmethod
     def set(cls, lang):
         if lang not in cls.CHOICES:
             raise ValueError(tr('Unknown language'))
-        tmp = cls.FILE.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'language': lang}), encoding='utf-8')
-        tmp.replace(cls.FILE)
+        Settings.write(language=lang)
         cls.current = lang
 
     @classmethod
@@ -3013,6 +3032,7 @@ def system_info():
         'clock_synced': clock_synced(),
         'throttled': throttled(),
         'version': VERSION, 'language': Language.current,
+        'fullscreen': Settings.read().get('fullscreen', True),
         'network': network(),
     }
 
@@ -3183,6 +3203,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/language':
                 Language.set(data.get('language'))
                 return self.send({'language': Language.current})
+            if path == '/api/fullscreen':
+                Settings.write(fullscreen=bool(data.get('enabled')))
+                # The launcher reopens the browser the new way; after this answer has gone out
+                threading.Timer(0.3, lambda: subprocess.Popen([str(APP / 'paistation'), 'start'], start_new_session=True,
+                                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)).start()
+                return self.send({'ok': True})
             if path == '/api/power':
                 action = data.get('action')
                 commands = {'poweroff': ['systemctl', 'poweroff'], 'reboot': ['systemctl', 'reboot'],
