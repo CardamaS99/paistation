@@ -51,7 +51,7 @@ Log out and back in (or reboot) so the gamepad permissions apply.
 ## Install on another system (PC with Ubuntu, Debian…)
 
 The installer works on distributions that use `apt`, on x86_64 (a regular PC) or ARM64:
-- Ubuntu 24.04 or later.
+- Ubuntu 22.04 or later.
 - Debian 13 or later.
 - Raspberry Pi OS.
 

@@ -30,7 +30,7 @@ esac
 
 # apt_available <package>: the distribution has a version of it to install (Ubuntu only names dolphin-emu)
 apt_available() {
-  apt-cache policy "$1" 2>/dev/null | grep -Eq 'Candidate: [^(]'
+  LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep -E 'Candidate: [^(]' > /dev/null  # not -q: apt-cache would die of SIGPIPE (pipefail)
 }
 
 apt_install() {
@@ -180,6 +180,12 @@ mupen64plus() {
     make -s -C "mupen64plus-$repo/projects/unix" all APIDIR="$api" OPTFLAGS="$opt" -j"$JOBS"
   done
   mkdir -p GLideN64/build
+  # GLideN64 asks CMake for zstd's package file, which older libzstd-dev (Ubuntu 22.04) lacks; it only
+  # links -lzstd, so an empty one is enough
+  if ! ls /usr/lib/*/cmake/zstd/zstdConfig.cmake /usr/lib/cmake/zstd/zstdConfig.cmake > /dev/null 2>&1; then
+    mkdir -p GLideN64/build/zstd && echo 'set(zstd_FOUND TRUE)' > GLideN64/build/zstd/zstdConfig.cmake
+    gl+=(-Dzstd_DIR="$SRC/GLideN64/build/zstd")
+  fi
   (cd GLideN64/build && cmake -DCMAKE_BUILD_TYPE=Release -DMUPENPLUSAPI=On -DUSE_SYSTEM_LIBS=On "${gl[@]}" \
      ../src > /dev/null && make -s -j"$JOBS")
   cp mupen64plus-core/projects/unix/libmupen64plus.so.2.0.0 "$dest/libmupen64plus.so.2"

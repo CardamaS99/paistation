@@ -9,16 +9,26 @@ if ! command -v apt-get > /dev/null; then
   exit 1
 fi
 
+# apt_available <package>: the distribution has a version of it to install
+apt_available() {
+  LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep -E 'Candidate: [^(]' > /dev/null  # not -q: apt-cache would die of SIGPIPE (pipefail)
+}
+
 echo "1/4 System packages"
 sudo apt-get update -q
-pkgs=(python3 python3-qrcode python3-py7zr python3-pil curl bluez wlrctl wmctrl)
+pkgs=(python3 python3-qrcode python3-py7zr python3-pil curl)
+# Nice to have, installed where the distribution has them: Bluetooth (bluez) and the window tools the
+# pause menu uses (wlrctl, for labwc, sway or Wayfire; wmctrl, for X11). Ubuntu 22.04 has no wlrctl.
+for p in bluez wlrctl wmctrl; do
+  if apt_available "$p"; then pkgs+=("$p"); else echo "  ($p is not in this distribution: skipped)"; fi
+done
 has_browser=
 for b in chromium chromium-browser google-chrome-stable google-chrome; do
   command -v "$b" > /dev/null && has_browser=1
 done
 if [ -z "$has_browser" ]; then
   # Debian and Raspberry Pi OS call it chromium; Ubuntu's chromium-browser installs the snap
-  if apt-cache policy chromium | grep -Eq 'Candidate: [^(]'; then browser=chromium; else browser=chromium-browser; fi
+  if apt_available chromium; then browser=chromium; else browser=chromium-browser; fi
 fi
 sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
 if [ -n "${browser:-}" ] && ! sudo apt-get install -y "$browser"; then

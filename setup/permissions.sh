@@ -42,8 +42,8 @@ cat > /etc/udev/rules.d/60-paistation-uinput.rules <<EOF
 # PAIStation: the input translator presses emulator shortcuts through a virtual keyboard
 KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
 EOF
-modprobe uinput
-udevadm control --reload-rules
-udevadm trigger --sysname-match=uinput
+modprobe uinput 2> /dev/null || true  # built into some kernels; loaded at boot from now on anyway
+udevadm control --reload-rules 2> /dev/null || true  # without udev running, the rule applies at the next boot
+udevadm trigger --sysname-match=uinput 2> /dev/null || true
 usermod -aG input "$USER_NAME"
 echo "PAIStation permissions installed for $USER_NAME (log out and back in for the 'input' group)"
