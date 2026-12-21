@@ -10,6 +10,8 @@ Raspberry Pi 5 console, it also runs on a PC: what the hardware lacks (battery, 
   POST /api/scan               look for new games
   POST /api/launch   {id}      start a game with its system's emulator
   POST /api/quit               close the running game
+  POST /api/pause | /api/resume {then?: save|load|reset}   the console's pause menu (the emulator is stopped)
+  POST /api/volume {value}     0-100, of the sound output (GET /api/status has it, and whether it is headphones)
   POST /api/game     {id, favorite?, hidden?}
   POST /api/emulator-setting {system, id, value}
   POST /api/covers             download missing artwork from the libretro thumbnail server
@@ -174,6 +176,7 @@ def cached(seconds):
                 if box['at'] is None or time.monotonic() - box['at'] > seconds:
                     box['value'], box['at'] = fn(), time.monotonic()
                 return box['value']
+        inner.clear = lambda: box.update(at=None)  # the next call asks again (after a change)
         return inner
     return wrap
 
@@ -353,6 +356,42 @@ def audio_output():
     m = re.search(r'node\.description = "([^"]*)"', out)
     name = m.group(1) if m else None
     return None if not name or name == 'Dummy Output' else name
+
+
+def session_env():
+    return dict(os.environ, XDG_RUNTIME_DIR=os.environ.get('XDG_RUNTIME_DIR') or '/run/user/%d' % os.getuid())
+
+
+@cached(1)
+def sound():
+    """The sound output (PipeWire's default sink): its name, volume 0-100, and whether it is headphones
+    (Bluetooth ones, or wired ones that say so). None without PipeWire."""
+    try:
+        vol = subprocess.run(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'], capture_output=True, text=True,
+                             timeout=3, env=session_env()).stdout
+        info = subprocess.run(['wpctl', 'inspect', '@DEFAULT_AUDIO_SINK@'], capture_output=True, text=True,
+                              timeout=3, env=session_env()).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r'Volume: ([\d.]+)', vol)
+    if not m:
+        return None
+    prop = lambda key: (re.search(r'\b%s = "([^"]*)"' % re.escape(key), info) or [None, None])[1]
+    name = prop('node.description')
+    headphones = (prop('node.name') or '').startswith('bluez_output.') and prop('device.form-factor') not in ('speaker', 'car', 'hifi') \
+        or prop('device.form-factor') in ('headphone', 'headset')
+    return {'output': None if name == 'Dummy Output' else name, 'volume': round(float(m.group(1)) * 100),
+            'muted': '[MUTED]' in vol, 'headphones': bool(headphones)}
+
+
+def set_volume(value):
+    value = max(0, min(100, int(value)))
+    for cmd in (['wpctl', 'set-volume', '-l', '1.0', '@DEFAULT_AUDIO_SINK@', '%.2f' % (value / 100)],
+                ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0']):
+        if subprocess.run(cmd, capture_output=True, timeout=3, env=session_env()).returncode:
+            raise RuntimeError(tr('Could not change the volume'))
+    sound.clear()
+    return sound()
 
 
 def backlight():
@@ -1171,7 +1210,7 @@ DOLPHIN_NAMES = {'south': 'SOUTH', 'east': 'EAST', 'north': 'NORTH', 'west': 'WE
 EV_BUTTONS = {0x130: 'south', 0x131: 'east', 0x133: 'north', 0x134: 'west', 0x136: 'l1', 0x137: 'r1',
               0x138: 'l2', 0x139: 'r2', 0x13a: 'select', 0x13b: 'start', 0x13c: 'home', 0x13d: 'l3', 0x13e: 'r3',
               0x220: 'up', 0x221: 'down', 0x222: 'left', 0x223: 'right'}
-KEYS = {'KEY_ESC': 1, 'KEY_BACKSPACE': 14, 'KEY_TAB': 15, 'KEY_Q': 16, 'KEY_W': 17, 'KEY_R': 19, 'KEY_P': 25,
+KEYS = {'KEY_ESC': 1, 'KEY_BACKSPACE': 14, 'KEY_TAB': 15, 'KEY_Q': 16, 'KEY_W': 17, 'KEY_E': 18, 'KEY_R': 19, 'KEY_Y': 21, 'KEY_P': 25,
         'KEY_ENTER': 28, 'KEY_LEFTCTRL': 29, 'KEY_A': 30, 'KEY_S': 31, 'KEY_F': 33, 'KEY_GRAVE': 41, 'KEY_LEFTSHIFT': 42,
         'KEY_Z': 44, 'KEY_X': 45, 'KEY_UP': 103, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_DOWN': 108,
         'KEY_F11': 87, 'KEY_F12': 88, **{'KEY_F%d' % n: 58 + n for n in range(1, 11)}}
@@ -1438,6 +1477,12 @@ def players():
     return sorted(pads, key=lambda p: (not re.search(r'PAIStation|Pico', p[1]) or 'phone' in p[1], p[0]))
 
 
+# In the pause menu the controllers drive the interface through the keys it knows (app.js KEYS)
+MENU_KEYS = {'up': 'KEY_UP', 'down': 'KEY_DOWN', 'left': 'KEY_LEFT', 'right': 'KEY_RIGHT', 'east': 'KEY_ENTER',
+             'south': 'KEY_ESC', 'north': 'KEY_X', 'west': 'KEY_Y', 'l1': 'KEY_Q', 'r1': 'KEY_E', 'start': 'KEY_S'}
+EVIOCGRAB = 0x40044590
+
+
 class InputBridge(threading.Thread):
     """While a game runs, turns the console's controllers into the emulator's shortcuts.
 
@@ -1445,16 +1490,21 @@ class InputBridge(threading.Thread):
     by typing the emulator's own hotkey on a virtual keyboard. Emulators driven by keyboard
     (melonDS) get every button this way, so a combination never leaks into the game.
     Every controller is read, also the ones connected mid-game (a phone joining, say).
+    The special button pressed alone opens the console's pause menu (and closes it). While it is
+    open the controllers are grabbed (nothing else reads them, so nothing piles up for the stopped
+    emulator to read when it continues) and drive the interface as arrow keys, Enter and Esc.
     """
+    ALONE = 0.8  # seconds: a longer press of the special button alone is not a pause
 
     def __init__(self, system):
         super().__init__(daemon=True)
+        self.system = system
         spec = Controls.spec(system)
-        mapping = Controls.mapping(system)
         self.keyboard = spec['input'] == 'keyboard'
         self.actions = {a['id']: a for a in spec['buttons'] + spec['specials']}
         self.specials = {a['id'] for a in spec['specials']}
-        self.buttons, self.combos = mapping['buttons'], mapping['combos']
+        self.reload()
+        self.menu = False
         self.stopped = threading.Event()
         self.pads = {}  # open device → its state
         self.keys = {}  # virtual key → how many buttons hold it down
@@ -1462,6 +1512,37 @@ class InputBridge(threading.Thread):
 
     def stop(self):
         self.stopped.set()
+
+    def reload(self):
+        mapping = Controls.mapping(self.system)
+        self.buttons, self.combos = mapping['buttons'], mapping['combos']
+
+    def release_all(self):
+        for pad in list(self.pads.values()):
+            for action in pad['held'].values():
+                self.fire(action, False)
+            pad['held'].clear()
+
+    def set_menu(self, on):
+        """Controllers to the pause menu (grabbed) or back to the game."""
+        self.menu = on
+        for fd, pad in list(self.pads.items()):
+            self.grab(fd, on)
+            for key in pad.pop('menu_keys', set()):
+                self.kb.key(KEYS[key], False)
+
+    @staticmethod
+    def grab(fd, on):
+        try:
+            fcntl.ioctl(fd, EVIOCGRAB, 1 if on else 0)
+        except OSError:
+            pass
+
+    def tap(self, action):
+        if self.kb:
+            self.fire(action, True)
+            time.sleep(0.1)
+            self.fire(action, False)
 
     def run(self):
         try:
@@ -1494,14 +1575,21 @@ class InputBridge(threading.Thread):
                 fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
             except OSError:
                 continue
-            triggers = {}
-            for code in (0x02, 0x05):  # analog triggers: pressed past half travel
+            triggers, stick = {}, {}
+            for code in (0x00, 0x01, 0x02, 0x05):  # left stick (for the menu); analog triggers: pressed past half travel
                 try:
                     info = struct.unpack('6i', fcntl.ioctl(fd, 0x80184540 + code, bytes(24)))
-                    triggers[code] = [info[1] + (info[2] - info[1]) / 2, False]
                 except OSError:
-                    pass
-            self.pads[fd] = {'path': path, 'hat': {0x10: 0, 0x11: 0}, 'triggers': triggers, 'home': False, 'held': {}}
+                    continue
+                middle, half = info[1] + (info[2] - info[1]) / 2, (info[2] - info[1]) / 2
+                if code in (0x02, 0x05):
+                    triggers[code] = [middle, False]
+                else:
+                    stick[code] = [middle, half * 0.6, 0]
+            self.pads[fd] = {'path': path, 'hat': {0x10: 0, 0x11: 0}, 'triggers': triggers, 'stick': stick,
+                             'home': False, 'held': {}}
+            if self.menu:
+                self.grab(fd, True)
             log('controls: reading', path)
 
     def drop(self, fd):
@@ -1531,6 +1619,16 @@ class InputBridge(threading.Thread):
                         self.control(pad, neg if old < 0 else pos, False)
                     if value:
                         self.control(pad, neg if value < 0 else pos, True)
+            elif typ == 3 and code in pad['stick'] and self.menu:
+                middle, dead, old = pad['stick'][code]
+                now = -1 if value < middle - dead else 1 if value > middle + dead else 0
+                if now != old:
+                    pad['stick'][code][2] = now
+                    neg, pos = ('left', 'right') if code == 0x00 else ('up', 'down')
+                    if old:
+                        self.control(pad, neg if old < 0 else pos, False)
+                    if now:
+                        self.control(pad, neg if now < 0 else pos, True)
             elif typ == 3 and code in triggers:
                 down = value > triggers[code][0]
                 if down != triggers[code][1]:
@@ -1540,7 +1638,24 @@ class InputBridge(threading.Thread):
     def control(self, pad, name, down):
         if name == 'home':
             pad['home'] = down
-        elif down and name not in pad['held']:  # triggers report both their button and their axis
+            if down:
+                pad['alone'] = time.monotonic()
+            elif pad.get('alone') and time.monotonic() - pad['alone'] < self.ALONE:
+                pad['alone'] = None
+                threading.Thread(target=RUNNER.resume if RUNNER.paused is not None else self.pause, daemon=True).start()
+            return
+        if down:
+            pad['alone'] = None  # a combination, not a pause
+        if self.menu:
+            key = MENU_KEYS.get(name)
+            keys = pad.setdefault('menu_keys', set())
+            if key and down != (key in keys):
+                (keys.add if down else keys.discard)(key)
+                self.kb.key(KEYS[key], down)
+            return
+        if RUNNER.paused is not None:
+            return
+        if down and name not in pad['held']:  # triggers report both their button and their axis
             action = self.combos.get(name) if pad['home'] else None
             if not action:
                 plain = self.buttons.get(name)
@@ -1550,6 +1665,10 @@ class InputBridge(threading.Thread):
                 self.fire(action, True)
         elif not down and name in pad['held']:
             self.fire(pad['held'].pop(name), False)
+
+    def pause(self):
+        self.release_all()  # a key left down would go to the interface
+        RUNNER.pause()
 
     def fire(self, action, down):
         if action == 'quit':
@@ -1617,6 +1736,69 @@ def orphan_emulator():
     return None
 
 
+class Windows:
+    """Bring the console's interface or the game to the front, for the pause menu. Emulators open full
+    screen over the interface; nothing else needs to move windows. wlroots compositors (labwc on the
+    Pi, sway, Wayfire) through wlrctl, X11 desktops through wmctrl. GNOME and KDE on Wayland let no
+    program do it, so the pause is not available there."""
+
+    @staticmethod
+    def wlr():
+        return bool(os.environ.get('WAYLAND_DISPLAY')) and shutil.which('wlrctl')
+
+    @classmethod
+    def toplevels(cls):
+        """[{id, title, pid}] of the open windows, or None when they cannot be moved."""
+        if cls.wlr():
+            r = subprocess.run(['wlrctl', 'toplevel', 'list'], capture_output=True, text=True, timeout=3, env=session_env())
+            if r.returncode:
+                return None
+            return [{'id': 'app_id:' + a, 'title': t, 'pid': None}
+                    for a, t in (line.split(': ', 1) for line in r.stdout.splitlines() if ': ' in line)]
+        if not os.environ.get('WAYLAND_DISPLAY') and shutil.which('wmctrl'):
+            r = subprocess.run(['wmctrl', '-lp'], capture_output=True, text=True, timeout=3)
+            if r.returncode:
+                return None
+            wins = []
+            for line in r.stdout.splitlines():
+                f = line.split(None, 4)
+                if len(f) == 5:
+                    wins.append({'id': f[0], 'title': f[4], 'pid': int(f[2]) if f[2].isdigit() else None})
+            return wins
+        return None
+
+    @staticmethod
+    def kiosk(wins):
+        return next((w for w in wins if w['title'].startswith('PAIStation')), None)
+
+    @classmethod
+    def game(cls, wins, pgid):
+        """The emulator's window: by process (X11), else the one with the focus (the game being played)."""
+        others = [w for w in wins if not w['title'].startswith('PAIStation')]
+        for w in others:
+            try:
+                if w['pid'] and os.getpgid(w['pid']) == pgid:
+                    return w
+            except OSError:
+                pass
+        if cls.wlr():
+            for w in others:
+                if subprocess.run(['wlrctl', 'toplevel', 'find', w['id'], 'state:focused'], capture_output=True,
+                                  timeout=3, env=session_env()).returncode == 0:
+                    return w
+        return others[0] if others else None
+
+    @classmethod
+    def focus(cls, win):
+        if not win:
+            return False
+        cmd = ['wlrctl', 'toplevel', 'focus', win['id']] if cls.wlr() else ['wmctrl', '-i', '-a', win['id']]
+        try:
+            return subprocess.run(cmd, capture_output=True, timeout=3, env=session_env()).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+
 class Runner:
     def __init__(self):
         self.lock = threading.Lock()
@@ -1624,12 +1806,63 @@ class Runner:
         self.game = None
         self.started = None
         self.last = None
+        self.bridge = None
+        self.paused = None  # the game's window while the pause menu is open
 
     def running(self):
         with self.lock:
             if self.proc and self.proc.poll() is None:
-                return {'id': self.game['id'], 'title': self.game['title'], 'since': int(self.started)}
+                return {'id': self.game['id'], 'title': self.game['title'], 'since': int(self.started),
+                        'paused': self.paused is not None}
         return None
+
+    def pause(self):
+        """The console's pause menu: the emulator stops where it is (SIGSTOP to its whole process group)
+        and the interface comes to the front."""
+        with self.lock:
+            proc = self.proc
+            if not proc or proc.poll() is not None or self.paused is not None:
+                return False
+            wins = Windows.toplevels()
+            kiosk = Windows.kiosk(wins) if wins else None
+            if not kiosk:
+                log('pause: cannot bring the interface to the front here')
+                return False
+            game = Windows.game(wins, proc.pid)
+            try:
+                os.killpg(proc.pid, signal.SIGSTOP)
+            except ProcessLookupError:
+                return False
+            if not Windows.focus(kiosk):
+                os.killpg(proc.pid, signal.SIGCONT)
+                log('pause: the interface did not come to the front')
+                return False
+            self.paused = game or {}
+            if self.bridge:
+                self.bridge.set_menu(True)
+        log('pause: %s (window %s)' % (self.game['title'], (game or {}).get('id')))
+        return True
+
+    def resume(self, then=None):
+        """Back to the game; `then` is an action to run in it right after (save, load…)."""
+        with self.lock:
+            proc, game, self.paused = self.proc, self.paused, None
+            if game is None or not proc:
+                return False
+            if self.bridge:
+                self.bridge.set_menu(False)
+            Windows.focus(game)
+            try:
+                os.killpg(proc.pid, signal.SIGCONT)
+            except ProcessLookupError:
+                return False
+            bridge = self.bridge
+        if bridge:
+            bridge.reload()  # the controls may have changed in the pause menu
+            if then:
+                threading.Timer(0.4, bridge.tap, args=(then,)).start()
+        log('resume' + (' then %s' % then if then else ''))
+        return True
 
     def launch(self, game):
         system = SYSTEM[game['system']]
@@ -1660,6 +1893,7 @@ class Runner:
         bridge = InputBridge(system) if Controls.spec(system) else None
         if bridge:
             bridge.start()
+        self.bridge, self.paused = bridge, None
         threading.Thread(target=self.wait, args=(self.proc, self.game, self.started, bridge), daemon=True).start()
 
     def adopt(self):
@@ -1668,6 +1902,10 @@ class Runner:
         if not found:
             return
         pid, game, started = found
+        try:
+            os.killpg(pid, signal.SIGCONT)  # the previous run may have left it paused
+        except OSError:
+            pass
         with self.lock:
             self.proc, self.game, self.started = Adopted(pid), game, started
             self.watch(SYSTEM[game['system']])
@@ -1683,11 +1921,19 @@ class Runner:
         with self.lock:
             self.last = {'id': game['id'], 'code': code, 'seconds': int(seconds), 'at': int(time.time())}
             if self.proc is proc:
-                self.proc = self.game = None
+                self.proc = self.game = self.bridge = self.paused = None
 
     def quit(self):
         with self.lock:
             proc, game = self.proc, self.game
+            if self.paused is not None and proc:
+                self.paused = None
+                if self.bridge:
+                    self.bridge.set_menu(False)
+                try:
+                    os.killpg(proc.pid, signal.SIGCONT)  # a stopped emulator cannot close
+                except ProcessLookupError:
+                    pass
         if not proc or proc.poll() is not None:
             return False
         # Each emulator has its own polite way out (melonDS only exits cleanly on SIGINT)
@@ -1719,13 +1965,13 @@ def group_alive(pgid):
 RUNNER = Runner()
 
 
-class TouchExit(threading.Thread):
-    """Three fingers held on the touchscreen for 2 s close the running game.
+class TouchPause(threading.Thread):
+    """Three fingers held on the touchscreen for a second and a half open the pause menu.
 
     Reads the touchscreen directly (the user is in the 'input' group), so it works even
     while the emulator owns the screen. Only acts when a game is running.
     """
-    HOLD = 2.0
+    HOLD = 1.5
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -1770,10 +2016,12 @@ class TouchExit(threading.Thread):
                             slots.add(slot)
             if len(slots) >= 3:
                 since = since or time.monotonic()
-                if not fired and time.monotonic() - since >= self.HOLD and RUNNER.running():
-                    log('touch: three-finger hold, closing game')
+                if not fired and time.monotonic() - since >= self.HOLD and RUNNER.running() and RUNNER.paused is None:
+                    log('touch: three-finger hold, pausing')
                     fired = True
-                    threading.Thread(target=RUNNER.quit, daemon=True).start()
+                    if RUNNER.bridge:
+                        RUNNER.bridge.release_all()
+                    threading.Thread(target=RUNNER.pause, daemon=True).start()
             else:
                 since, fired = None, False
 
@@ -2772,7 +3020,7 @@ def system_info():
 def status_payload():
     return {'time': int(time.time()), 'battery': read_battery(), 'network': network(),
             'temp': cpu_temp(), 'running': RUNNER.running(), 'last': RUNNER.last,
-            'scanned': LIBRARY.scanned, 'covers': Covers.status, 'phones': len(Remote.phones)}
+            'scanned': LIBRARY.scanned, 'covers': Covers.status, 'phones': len(Remote.phones), 'sound': sound()}
 
 
 # ── HTTP ─────────────────────────────────────────────────────────────────────
@@ -2855,6 +3103,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({'ok': True})
             if path == '/api/quit':
                 return self.send({'ok': RUNNER.quit()})
+            if path == '/api/pause':
+                return self.send({'ok': RUNNER.pause()})
+            if path == '/api/resume':
+                then = data.get('then')
+                return self.send({'ok': RUNNER.resume(then if then in ('save', 'load', 'reset') else None)})
+            if path == '/api/volume':
+                return self.send(set_volume(data.get('value', 50)))
             if path == '/api/game':
                 if not LIBRARY.find(data.get('id')):
                     return self.send({'error': tr('Game not found')}, 404)
@@ -2959,7 +3214,7 @@ def startup():
 def main():
     threading.Thread(target=Internet.watch, daemon=True).start()
     threading.Thread(target=startup, daemon=True).start()
-    TouchExit().start()
+    TouchPause().start()
     Remote.start()
     server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     server.daemon_threads = True

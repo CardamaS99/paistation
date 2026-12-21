@@ -73,11 +73,13 @@ const S = {
   tab: 'all', sel: 0, game: null, section: 'library',
   colors: {}, accent: DEFAULT_ACCENT, focus: -1, confirm: null, ctab: 'ps2', ctlEdit: null,
   boot: 0, bootReady: false, toast: null,
+  pausePanel: null,  // a settings section opened from the pause menu (controls, Bluetooth)
 };
 
 const sysOf = (id) => S.lib?.systems.find((s) => s.id === id);
 const gameOf = (id) => S.lib?.games.find((g) => g.id === id);
 const running = () => S.status?.running || null;
+const paused = () => !!S.status?.running?.paused;
 
 // Regions come from the server in English, maybe with the video standard: "Europe · PAL"
 const region = (text) => text.split(' · ').map((part) => t(part)).join(' · ');
@@ -182,6 +184,8 @@ const I = {
   eth: '<svg width="20" height="16" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="1.5" width="14" height="9"/><path d="M6.5 10.5v4M10 10.5v4M13.5 10.5v4M7 5.5h6"/></svg>',
   sliders: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5H18M2 10H18M2 15H18"/><circle cx="6" cy="5" r="2" fill="#0A0A0B"/><circle cx="13" cy="10" r="2" fill="#0A0A0B"/><circle cx="8" cy="15" r="2" fill="#0A0A0B"/></svg>',
   phone: '<svg width="12" height="16" viewBox="0 0 12 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y=".75" width="10" height="14.5" rx="2"/><path d="M4.5 12.6h3" stroke-linecap="round"/></svg>',
+  headphones: '<svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 11V8.5a7 7 0 0 1 14 0V11"/><rect x="1.5" y="9.5" width="3.5" height="5.5" rx="1" fill="currentColor"/><rect x="13" y="9.5" width="3.5" height="5.5" rx="1" fill="currentColor"/></svg>',
+  speaker: '<svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.5 5.5h3l4-3.5v12l-4-3.5h-3z"/><path d="M11.5 5a4 4 0 0 1 0 6M13.8 2.8a7 7 0 0 1 0 10.4" stroke-linecap="round"/></svg>',
   temp: '<svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9.6V2.5a2 2 0 0 1 4 0v7.1a3.5 3.5 0 1 1-4 0z"/><path d="M5 11.6V6.5" stroke-width="2"/></svg>',
   star: (on, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 17l-5.8 3.3 1.4-6.4-4.9-4.4 6.5-.7z"/></svg>`,
 };
@@ -206,6 +210,7 @@ function statusHTML() {
     const n = st.network;
     const icon = n.wifi?.connected ? I.wifi : n.ethernet ? I.eth : I.wifiOff;
     out += `<span class="net${n.online ? '' : ' off'}">${icon}</span>`;
+    if (st.sound?.headphones) out += `<span class="phones" title="${esc(st.sound.output || '')}">${I.headphones}</span>`;
     if (st.phones) out += `<span class="phones">${I.phone}<span>${st.phones}</span></span>`;
     if (st.temp != null) out += `<span class="temp${st.temp >= 75 ? ' bad' : st.temp >= 65 ? ' warn' : ''}">${I.temp}<span>${st.temp} °C</span></span>`;
     if (st.battery) out += `<span class="batt">${batteryIcon(st.battery)}<span>${st.battery.percent} %</span></span>`;
@@ -463,8 +468,8 @@ function sectionEmulators() {
   const combos = S.lib.systems.map((s) => [s.short, comboFor(s.id, 'quit')]).filter(([, c]) => c);
   const quits = new Set(combos.map(([, c]) => c)).size === 1 ? combos[0][1]
     : combos.map(([short, c]) => `${short}: ${c}`).join(' · ');
-  const leave = quits ? t('To leave a game and come back here: {combo}, or hold three fingers on the screen for 2 seconds.', { combo: esc(quits) })
-    : t('To leave a game and come back here: hold three fingers on the screen for 2 seconds.');
+  const leave = (quits ? t('To leave a game and come back here: {combo}.', { combo: esc(quits) }) + ' ' : '')
+    + t('In a game, ★ alone or three fingers held on the screen open the pause menu.');
   return `<div class="panel-head"><div><h1>${t('Emulators')}</h1><p>${t('Which program opens each system. Settings apply when the next game opens.')}</p></div></div>
     <div class="cards">${cards}</div>
     <p class="note-line">${leave} ${t("Each emulator's buttons are changed in Controls.")}</p>`;
@@ -573,6 +578,8 @@ function sectionControls() {
     <div class="btns"><div class="tabs">${tabs}</div><button class="btn small" data-act="ctlReset">${reset}</button></div></div>
     <div class="ctl-wrap" style="--c:${sys.color}"><svg class="dev" viewBox="0 0 ${DIAGRAM.w} ${DIAGRAM.h}">${lines}${deviceSVG()}</svg>${labels}</div>
     <div class="padraw" id="padraw"></div>
+    ${S.pausePanel ? `<div class="banner">${sys.input === 'keyboard' ? t('Changes apply when you continue the game.')
+      : t('★ combinations apply when you continue; button changes, the next time the game opens.')}</div>` : ''}
     <div class="section-head"><span class="label">${t('With the special button ★')}</span><span class="note">${t('Hold ★ and press the other button · tap one to change it')}</span></div>
     <div class="combo-grid" style="--c:${sys.color}">${combos || `<span class="note-line">${t('No combinations.')}</span>`}</div>`;
 }
@@ -604,14 +611,9 @@ function renderSheet() {
 }
 
 function sectionDisplay() {
-  const b = S.sys?.brightness;
-  const p = b ? Math.round(b.value / b.max * 100) : 0;
-  const bright = b
-    ? `<div class="row" style="border:0;padding:0"><span>${t('Brightness')}</span><span class="val" id="brval">${p} %</span></div>
-       <input class="range" id="bright" type="range" min="1" max="${b.max}" value="${b.value}" style="--p:${p}%">`
-    : `<p class="note-line">${t('This screen has no brightness control.')}</p>`;
+  const bright = brightnessCard() || `<p class="note-line">${t('This screen has no brightness control.')}</p>`;
   return `<div class="panel-head"><div><h1>${t('Display and sound')}</h1><p>${t('Changes apply right away.')}</p></div></div>
-    <div class="card">${bright}</div>
+    ${bright}
     <div class="section-head"><span class="label">${t('Screen')}</span></div>
     <div class="rows">
       <div class="row"><span>${t('Resolution')}</span><span class="val">${screen.width} × ${screen.height}</span></div>
@@ -619,8 +621,26 @@ function sectionDisplay() {
       <div class="row"><span>${t('Touch')}</span><span class="val">${t('Native, multi-touch')}</span></div>
     </div>
     <div class="section-head"><span class="label">${t('Sound')}</span></div>
+    ${volumeCard()}
     <div class="rows"><div class="row"><span>${t('Output')}</span><span class="val ${S.sys?.audio ? '' : 'warn'}">${esc(S.sys?.audio || t('None'))}</span></div></div>
     ${S.sys?.audio ? '' : `<p class="note-line">${t('The Pi 5 has no analog audio output: sound goes out through HDMI, USB or Bluetooth.')}</p>`}`;
+}
+
+// Volume of the sound output, in Settings and in the pause menu
+function volumeCard() {
+  const snd = S.status?.sound;
+  if (!snd) return `<p class="note-line">${t('No volume control: PipeWire is not running.')}</p>`;
+  const v = snd.volume;
+  return `<div class="card slider"><div class="row" style="border:0;padding:0"><span class="icon-label">${snd.headphones ? I.headphones : I.speaker}${t('Volume')}${snd.headphones ? ` · ${esc(snd.output)}` : ''}</span><span class="val" id="volval">${v} %</span></div>
+    <input class="range" id="vol" data-act="slider" type="range" min="0" max="100" step="5" value="${v}" style="--p:${v}%"></div>`;
+}
+
+function brightnessCard() {
+  const b = S.sys?.brightness;
+  if (!b) return '';
+  const p = Math.round(b.value / b.max * 100);
+  return `<div class="card slider"><div class="row" style="border:0;padding:0"><span>${t('Brightness')}</span><span class="val" id="brval">${p} %</span></div>
+    <input class="range" id="bright" data-act="slider" type="range" min="1" max="${b.max}" step="${Math.max(1, Math.round(b.max / 20))}" value="${b.value}" style="--p:${p}%"></div>`;
 }
 
 function sectionPower() {
@@ -952,18 +972,45 @@ function viewSettings() {
   </div>`;
 }
 
+function overlayPause(r, g, s) {
+  const specials = new Set((S.controls?.systems.find((x) => x.id === g?.system)?.specials || []).map((a) => a.id));
+  const played = Math.max(0, Math.round((Date.now() / 1000 - r.since) / 60));
+  const btn = (act, label, extra = '') => `<button class="row act big" data-act="${act}"${extra}><span>${label}</span><span class="arr">›</span></button>`;
+  const actions = [
+    btn('resume', t('Continue')),
+    specials.has('save') ? btn('resume', t('Save state'), ' data-then="save"') : '',
+    specials.has('load') ? btn('resume', t('Load state'), ' data-then="load"') : '',
+    btn('pausePanel', t('Controls'), ' data-id="controls"'),
+    btn('pausePanel', 'Bluetooth', ' data-id="bluetooth"'),
+    specials.has('reset') ? btn('resume', t('Restart game'), ' data-then="reset"') : '',
+    `<button class="row act big danger" data-act="quit"><span>${S.confirm === 'quit' ? t('Close the game? Press again') : t('Close game')}</span><span class="arr">›</span></button>`,
+  ].join('');
+  return `<div class="pause">
+    <div class="pause-info">
+      <div class="eyebrow">${t('Pause')} · ${esc(s ? `${s.name} · ${s.emulator.name}` : '')}</div>
+      <h2 class="fit" data-max="46" data-min="26" data-lines="3">${esc(r.title)}</h2>
+      <p class="mono">${played ? t('Playing for {time}', { time: duration(played * 60) }) : t('Just started')}</p>
+      ${volumeCard()}${brightnessCard()}
+    </div>
+    <div class="pause-actions rows">${actions}</div>
+    <footer class="hints">${hint(['★ / B', t('Continue'), 'resume'])}${hint(['A', t('Choose')])}<div class="spacer"></div></footer>
+  </div>`;
+}
+
 function overlayPlaying() {
   const r = running();
   if (!r) return '';
+  if (r.paused && S.pausePanel) return '';  // a settings section on top, opened from the pause menu
+  const g0 = gameOf(r.id);
+  if (r.paused) return overlayPause(r, g0, g0 ? sysOf(g0.system) : null);
   const g = gameOf(r.id);
   const s = g ? sysOf(g.system) : null;
   const quit = g && comboFor(g.system, 'quit');
   return `<div class="playing">
     <div class="eyebrow">${esc(s ? `${s.name} · ${s.emulator.name}` : t('Playing'))}</div>
     <h2 class="fit" data-max="54" data-min="30" data-lines="2">${esc(r.title)}</h2>
-    <p>${t('The game opens full screen. To come back here,')}<br>${quit
-      ? t('press {combo} or hold {fingers} on the screen for 2 seconds.', { combo: `<b>${esc(quit)}</b>`, fingers: `<b>${t('three fingers')}</b>` })
-      : t('hold {fingers} on the screen for 2 seconds.', { fingers: `<b>${t('three fingers')}</b>` })}</p>
+    <p>${t('The game opens full screen. For the pause menu, press {star} or hold {fingers} on the screen.', { star: '<b>★</b>', fingers: `<b>${t('three fingers')}</b>` })}${quit
+      ? `<br>${t('To close it, {combo}.', { combo: `<b>${esc(quit)}</b>` })}` : ''}</p>
     <div class="three"><i></i><i></i><i></i></div>
     <button class="btn" data-act="quit">${t('Close game')}</button>
   </div>`;
@@ -983,6 +1030,7 @@ function fitText(el) {
 
 function focusables() {
   if (S.ctlEdit && S.view === 'settings' && S.section === 'controls') return [...app.querySelectorAll('.sheet [data-act]')];
+  if (paused() && !S.pausePanel) return [...app.querySelectorAll('.pause [data-act]:not(.hint)')];
   return [...app.querySelectorAll('.screen [data-act]:not(.hint):not([disabled]):not(.svg-hit), .playing [data-act]')];
 }
 
@@ -999,6 +1047,23 @@ function render() {
   if (S.focus >= 0) focusables()[Math.min(S.focus, focusables().length - 1)]?.classList.add('focus');
   if (S.view === 'library' || S.view === 'game') accentFor(current());
   setupPanel();
+  setupSliders();
+}
+
+function closePausePanel() {
+  const back = S.pausePanel;
+  S.pausePanel = null;
+  if (!back) return;
+  S.section = back.prev;
+  go(back.view);
+  focusResume();
+}
+
+// The pause menu opens with «Continue» chosen
+function focusResume() {
+  const i = focusables().findIndex((el) => el.dataset.act === 'resume');
+  document.body.classList.add('pad');  // opened from a controller: show where the cursor is
+  if (i >= 0) { S.focus = i; render(); }
 }
 
 // The system tabs live in a strip of fixed width: it slides from where it was to keep the chosen
@@ -1034,7 +1099,6 @@ function setupPanel() {
     else if (controlSystem()) setAccent(controlSystem().color);
     liveKey = '';  // redraw pressed buttons on the fresh diagram
   }
-  if (S.section === 'display') setupBrightness();
 }
 
 function updatePanel() {
@@ -1043,6 +1107,7 @@ function updatePanel() {
   panel.innerHTML = sectionBody();
   if (S.focus >= 0) focusables()[Math.min(S.focus, focusables().length - 1)]?.classList.add('focus');
   setupPanel();
+  setupSliders();
 }
 
 function updateStatus() {
@@ -1233,7 +1298,26 @@ const ACTIONS = {
   settings: () => { go('settings'); refreshSection(); },
   section: (el) => { S.section = el.dataset.id; S.focus = -1; S.confirm = null; S.ctlEdit = null; refreshSection(); },
   sectionNext: () => cycleSection(1),
-  back: () => go(S.view === 'game' || S.view === 'settings' ? 'library' : S.view),
+  back: () => {
+    if (S.pausePanel) return closePausePanel();
+    go(S.view === 'game' || S.view === 'settings' ? 'library' : S.view);
+  },
+  async resume(el) {
+    S.pausePanel = null;
+    S.confirm = null;
+    await api.post('/api/resume', { then: el?.dataset?.then || null }).catch((e) => toast(e.message, true));
+    if (S.status?.running) S.status.running.paused = false;
+    render();
+  },
+  pausePanel(el) {
+    S.pausePanel = { section: el.dataset.id, view: S.view, prev: S.section };
+    const g = gameOf(running()?.id);
+    if (el.dataset.id === 'controls' && g) S.ctab = S.controls?.systems.some((x) => x.id === g.system) ? g.system : S.ctab;
+    S.section = el.dataset.id;
+    go('settings');
+    refreshSection();
+  },
+  slider: () => {},
   reload: () => location.reload(),
   async language(el) {
     if (el.dataset.id === LANG) return;
@@ -1253,7 +1337,17 @@ const ACTIONS = {
       render();
     } catch (e) { toast(e.message, true); }
   },
-  async quit() { await api.post('/api/quit').catch((e) => toast(e.message, true)); },
+  async quit() {
+    if (paused() && S.confirm !== 'quit') {
+      S.confirm = 'quit';
+      render();
+      setTimeout(() => { if (S.confirm === 'quit') { S.confirm = null; render(); } }, 4000);
+      return;
+    }
+    S.confirm = null;
+    S.pausePanel = null;
+    await api.post('/api/quit').catch((e) => toast(e.message, true));
+  },
   async fav(el) {
     const g = gameOf(idOf(el));
     if (!g) return;
@@ -1327,8 +1421,16 @@ function moveFocus(dir) {
 
 function press(b) {
   document.body.classList.add('pad');
-  if (running()) return;
+  if (running() && !paused()) return;
   if (KB.open) return kbButton(b);
+  if (nudgeSlider(b)) return;
+  if (paused() && !S.pausePanel) {
+    if (b === 'B' || b === 'START') return ACTIONS.resume();
+    if (b === 'UP' || b === 'LEFT') moveFocus(-1);
+    else if (b === 'DOWN' || b === 'RIGHT') moveFocus(1);
+    else if (b === 'A') focusables()[S.focus]?.click();
+    return;
+  }
   if (S.ctlEdit && b === 'B') return ACTIONS.ctlClose();
   if (S.view === 'boot') { if (b === 'A' || b === 'START') go('library'); return; }
   if (S.view === 'library') {
@@ -1477,19 +1579,35 @@ function setupTouchpad() {
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((t) => padEl.addEventListener(t, draw, { passive: false }));
 }
 
-function setupBrightness() {
-  const input = document.getElementById('bright');
-  if (!input) return;
-  let timer;
-  input.addEventListener('input', () => {
-    const p = Math.round(input.value / input.max * 100);
-    input.style.setProperty('--p', `${p}%`);
-    document.getElementById('brval').textContent = `${p} %`;
-    clearTimeout(timer);
-    timer = setTimeout(() => api.post('/api/brightness', { value: +input.value })
-      .then((r) => { if (S.sys?.brightness) S.sys.brightness.value = r.value; }) // a later redraw keeps the new value
-      .catch((e) => toast(e.message, true)), 80);
-  });
+// Brightness and volume sliders, wherever they are drawn (settings, pause menu): called after every redraw
+function setupSliders() {
+  const wire = (id, label, send) => {
+    const input = document.getElementById(id);
+    if (!input || input.dataset.wired) return;
+    input.dataset.wired = 1;
+    let timer;
+    input.addEventListener('input', () => {
+      const p = Math.round((input.value - input.min) / (input.max - input.min) * 100);
+      input.style.setProperty('--p', `${p}%`);
+      document.getElementById(label).textContent = `${p} %`;
+      clearTimeout(timer);
+      timer = setTimeout(() => send(+input.value).catch((e) => toast(e.message, true)), 80);
+    });
+  };
+  wire('bright', 'brval', (value) => api.post('/api/brightness', { value })
+    .then((r) => { if (S.sys?.brightness) S.sys.brightness.value = r.value; }));  // a later redraw keeps the new value
+  wire('vol', 'volval', (value) => api.post('/api/volume', { value })
+    .then((snd) => { if (S.status) S.status.sound = snd; }));
+}
+
+// A focused slider moves with LEFT / RIGHT
+function nudgeSlider(b) {
+  const el = focusables()[S.focus];
+  if (!el || el.type !== 'range' || (b !== 'LEFT' && b !== 'RIGHT')) return false;
+  const step = +el.step || 1;
+  el.value = Math.max(+el.min, Math.min(+el.max, +el.value + (b === 'LEFT' ? -step : step)));
+  el.dispatchEvent(new Event('input'));
+  return true;
 }
 
 // ── Polling and start-up ─────────────────────────────────────────
@@ -1498,6 +1616,7 @@ async function poll() {
   try {
     const st = await api.get('/api/status');
     const was = S.status?.running?.id, now = st.running?.id;
+    const pauseWas = paused(), pauseNow = !!st.running?.paused;
     const coversWere = S.status?.covers?.running;
     const phonesWere = S.status?.phones ?? st.phones;
     S.status = st;
@@ -1505,8 +1624,16 @@ async function poll() {
       toast(st.phones > phonesWere ? t('Phone connected as a gamepad') : t('A phone is no longer a gamepad'));
       if (S.view === 'settings' && S.section === 'remote') loadSection();
     }
+    if (pauseWas !== pauseNow) {
+      // Opened by ★ or three fingers, or closed from the game: the interface follows
+      if (!pauseNow && S.pausePanel) { S.section = S.pausePanel.prev; S.view = S.pausePanel.view; S.pausePanel = null; }
+      S.confirm = null;
+      S.focus = -1;
+      render();
+      if (pauseNow) focusResume();
+    }
     if (was !== now || (S.lib && st.scanned !== S.lib.scanned) || (coversWere && !st.covers.running)) {
-      if (!now) await loadLibrary();
+      if (!now) { await loadLibrary(); S.pausePanel = null; }
       if (S.view !== 'boot') render();
     } else if (S.view === 'settings' && S.section === 'library' && st.covers.running) {
       render();
@@ -1514,8 +1641,12 @@ async function poll() {
       updateStatus();
     }
   } catch { /* server restarting: keep the last state */ }
-  setTimeout(poll, 3000);
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, running() ? 1500 : 3000);  // a game is open: notice the pause menu soon (focus is quicker)
 }
+let pollTimer;
+// The pause menu brings this window to the front: ask right away
+addEventListener('focus', () => { clearTimeout(pollTimer); poll(); });
 
 function fitStage() {
   app.style.setProperty('--s', Math.min(innerWidth / 1280, innerHeight / 720));

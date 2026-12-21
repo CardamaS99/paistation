@@ -392,3 +392,18 @@ body:not(.pad) .kb-help { visibility: hidden; }
 .toast { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 30; background: var(--fg); color: var(--bg);
   padding: 12px 18px; font: 600 14px var(--sans); max-width: 900px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 .toast.bad { background: var(--bad); color: #fff; }
+
+/* Pause menu: the game is stopped behind; sliders on the left, what to do on the right */
+.pause { position: absolute; inset: 0; z-index: 20; background: var(--bg); display: grid; grid-template-columns: 1fr 440px;
+  grid-template-rows: 1fr auto; gap: 0 56px; padding: 56px 64px 0; }
+.pause::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--accent); }
+.pause-info { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pause-info h2 { margin: 6px 0 0; font-size: 46px; line-height: .95; font-weight: 800; font-stretch: 125%; text-transform: uppercase; }
+.pause-info p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.pause-actions { align-self: start; }
+.pause .hints { grid-column: 1 / -1; margin: 0 -64px; }
+.row.danger span:first-child { color: var(--bad); }
+.card.slider { padding: 14px 18px 4px; }
+.card.slider + .card.slider { margin-top: 0; }
+.icon-label { display: inline-flex; align-items: center; gap: 10px; }
+.range.focus { outline: 2px solid var(--accent); outline-offset: 4px; }

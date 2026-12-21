@@ -40,6 +40,7 @@ La Pico 2 se conecta por USB como **mando HID** (uso *Game Pad*). Así Linux lo 
   - **PS2, PS1, N64, GameCube:** el emulador lee el mando por su cuenta (sticks analógicos, gatillos), así que el traductor solo hace las combinaciones. El segundo botón de la combinación también llega al juego.
   - Un atajo puede llevar modificador: `KEY_LEFTSHIFT+KEY_F1` pulsa Mayúsculas y, 50 ms después, F1 (Dolphin necesita ver primero el modificador; si llegan a la vez lo toma por F1 solo, que es cargar).
 - **Salir del juego:** la acción «Salir del juego» la hace la propia consola y vale en cualquier emulador.
+- **Menú de pausa de la consola:** ★ solo (pulsado y soltado en menos de 0,8 s, sin otro botón) o tres dedos mantenidos 1,5 s en la pantalla. La consola para el emulador (`SIGSTOP` a todo su grupo de procesos) y pone la interfaz delante (`wlrctl` en labwc, `wmctrl` en X11). Mientras está abierto, el traductor se queda los mandos en exclusiva (`EVIOCGRAB`), así que el emulador parado no acumula pulsaciones, y los convierte en las teclas de la interfaz: cruceta y stick izquierdo → flechas, A → Intro, B → Esc. ★ o B vuelven al juego. Desde ahí se cambian el volumen y el brillo, se guarda o carga el estado, se abren Controles y Bluetooth o se cierra el juego. Los cambios de combinaciones se aplican al continuar; en PS2, PS1, N64 y GameCube, los de botones, la próxima vez que se abra el juego.
 
 ### Combinaciones de fábrica
 

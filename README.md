@@ -6,6 +6,8 @@ The interface of a handheld emulation console built with a **Raspberry Pi 5**, a
 
 - **Library:** recognises each game by its serial number or checksum and, when online, downloads its name and cover from the [libretro](https://github.com/libretro) databases. Games can be marked as favorites, and each game's save states are listed.
 - **One gamepad for everything:** the console writes each emulator's configuration before opening the game. The special **★** button saves or loads a state, pauses or quits (**★ + SELECT**). Everything can be changed in Settings › Controls.
+- **Pause menu:** **★** alone (or three fingers on the screen) stops the game and opens the console's menu, with the volume, the brightness, save and load state, Controls, Bluetooth and closing the game.
+- **Volume** in Settings › Display and sound and in the pause menu. Headphones connected show up in the status bar.
 - **Upload games from your phone or PC** through a PIN-protected web page (with a QR code). `.zip` and `.7z` files are accepted.
 - **Your phone as a gamepad:** up to 4 phones over Wi-Fi, for multiplayer.
 - **Bluetooth gamepads and headphones:** pair, connect and forget them from Settings › Bluetooth. The sound moves to the headphones when they connect.
@@ -44,7 +46,7 @@ paistation autostart on
 
 Log out and back in (or reboot) so the gamepad permissions apply.
 
-**Hardware.** All you need is the Pi 5 and a screen. With the [Touch Display 2](https://www.raspberrypi.com/products/touch-display-2/) you can use your fingers, and holding three fingers for 2 seconds leaves a game. The [Geekworm X1203](https://wiki.geekworm.com/X1203) shows the battery level on screen. [CONTROLS.md](CONTROLS.md) describes what the console's own gamepad has to send; any USB or Bluetooth gamepad works too.
+**Hardware.** All you need is the Pi 5 and a screen. With the [Touch Display 2](https://www.raspberrypi.com/products/touch-display-2/) you can use your fingers, and holding three fingers on it opens the pause menu in a game. The [Geekworm X1203](https://wiki.geekworm.com/X1203) shows the battery level on screen. [CONTROLS.md](CONTROLS.md) describes what the console's own gamepad has to send; any USB or Bluetooth gamepad works too.
 
 ## Install on another system (PC with Ubuntu, Debian…)
 
@@ -63,7 +65,7 @@ cd ~/paistation
 ```
 
 `install.sh` does the same as the Pi package:
-1. Installs Python, Chromium and any missing libraries.
+1. Installs Python, Chromium, the window tools for the pause menu (`wlrctl`, `wmctrl`) and any missing libraries.
 2. Sets up the permissions (asks for your `sudo` password).
 3. Creates the `paistation` command in `~/.local/bin`.
 4. Downloads the emulators. A PC uses PCSX2 instead of ARMSX2. If the distribution has no Dolphin package, as on Ubuntu, Flathub's is installed. The N64 emulator is built in a few minutes.
@@ -102,10 +104,12 @@ cd ~/paistation && git pull && paistation emulators && paistation restart
 | Settings | START | `s` |
 
 - **While playing**, with the special ★ button (the gamepad's centre button):
+  - ★ alone opens the pause menu; ★ or B goes back to the game. Holding three fingers on the touch screen for a second and a half opens it too.
   - ★ + SELECT quits the game.
   - ★ + R1 saves the state and ★ + L1 loads it.
   - ★ + START opens the emulator's menu.
-  - Each system's combinations can be changed in Settings › Controls. On the touch screen, holding three fingers for 2 seconds also quits the game.
+  - Each system's combinations can be changed in Settings › Controls, also from the pause menu.
+  - The pause menu needs a compositor that lets a program bring a window to the front: labwc (the Pi's), sway or Wayfire through `wlrctl`, or an X11 desktop through `wmctrl`. GNOME and KDE on Wayland don't, so there the pause menu does not open.
 - **Remote gamepad** (Settings › Remote gamepad): a phone on the same Wi-Fi opens the page from the QR code and becomes one more gamepad.
   - The first time it asks for the PIN; after that it connects by itself.
   - On iPhone, open the QR code in Safari and add the page to the Home Screen to hide the bars.
@@ -138,7 +142,7 @@ Details about the gamepad, each emulator's profile and the combinations are in [
 
 **Development screens:** `http://127.0.0.1:8777/#game=<id>` and `#settings=<section>` open a screen directly. The sections are `library`, `upload`, `emulators`, `controls`, `remote`, `display`, `language`, `power`, `wifi`, `bluetooth`, `ssh` and `system`.
 
-**Recovery after a restart:** if the server restarts with a game open, on start-up it takes back the emulator that is still running, with the ★ combinations, the three-finger exit and the play time.
+**Recovery after a restart:** if the server restarts with a game open, on start-up it takes back the emulator that is still running, with the ★ combinations, the pause menu and the play time (a game left paused continues).
 
 **Languages.** The code is in English: every interface text goes through `t('…')` in the pages and `tr('…')` in `server.py`, and `web/i18n/gl.json` and `web/i18n/es.json` hold the translations (English needs no file). When you add or change a text, translate it in both files and check nothing is missing:
 

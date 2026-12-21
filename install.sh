@@ -11,7 +11,7 @@ fi
 
 echo "1/4 System packages"
 sudo apt-get update -q
-pkgs=(python3 python3-qrcode python3-py7zr python3-pil curl bluez)
+pkgs=(python3 python3-qrcode python3-py7zr python3-pil curl bluez wlrctl wmctrl)
 has_browser=
 for b in chromium chromium-browser google-chrome-stable google-chrome; do
   command -v "$b" > /dev/null && has_browser=1
