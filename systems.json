@@ -92,7 +92,7 @@
       "color": "#F5A524",
       "folder": "PS1",
       "extensions": [".cue", ".chd", ".pbp", ".m3u"],
-      "companions": [".bin", ".img", ".sub"],
+      "companions": [".bin", ".img", ".sub", ".sbi"],
       "libretro": "Sony - PlayStation",
       "dat": "redump",
       "emulator": {
@@ -106,6 +106,7 @@
         "savestates": {"dir": "{home}/.local/share/duckstation/savestates", "glob": "{serial}_*.sav", "slot": "_(\\d+)\\.sav$"},
         "saves": {"dir": "{home}/.local/share/duckstation/memcards", "glob": "{dat_name}_*.mcd"},
         "memcards": {"dir": "{home}/.local/share/duckstation/memcards", "glob": "shared_card_*.mcd"},
+        "remaster": {"store": "{home}/.local/share/duckstation/remaster", "target": "{home}/.local/share/duckstation/gamesettings"},
         "preset": [{"file": "{home}/.local/share/duckstation/settings.ini", "values": {
           "Main": {"SetupWizardIncomplete": "false", "ConfirmPowerOff": "false", "StartFullscreen": "true", "PauseOnFocusLoss": "false"},
           "AutoUpdater": {"CheckAtStartup": "false"},
@@ -120,6 +121,9 @@
           "file": "{home}/.local/share/duckstation/settings.ini",
           "section": "GPU",
           "items": [
+            {"id": "remaster", "label": "Game version", "file": "{home}/.local/share/duckstation/remaster/remaster.ini",
+             "section": "Remaster", "key": "Enabled", "default": "true", "needs": "{home}/.local/share/duckstation/remaster/gamesettings",
+             "options": [["true", "Remastered"], ["false", "Original"]]},
             {"id": "backend", "label": "Graphics", "key": "Renderer", "default": "Automatic",
              "options": [["OpenGL", "OpenGL"], ["Vulkan", "Vulkan"], ["Automatic", "Automatic"]]},
             {"id": "upscale", "label": "Internal resolution", "key": "ResolutionScale", "default": "1",
