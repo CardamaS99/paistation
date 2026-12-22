@@ -1064,6 +1064,10 @@ def main():
     token.add_argument('name')
     sub.add_parser('check')
     args = parser.parse_args()
+    # A folder given on purpose (on an external disk, say) is not created: if it is missing, its disk is
+    if os.environ.get('VAULT_DATA') and not DATA.is_dir():
+        print('The data folder %s does not exist: is its disk mounted?' % DATA, file=sys.stderr)
+        return 1
     setup()
     if args.command == 'password':
         return ask_password()

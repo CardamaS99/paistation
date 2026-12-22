@@ -28,6 +28,24 @@ sudo cp paistation/vault/paistation-vault.service /etc/systemd/system/
 sudo systemctl enable --now paistation-vault
 ```
 
+On a desktop PC whose data lives on an external disk, a user service fits better, because the disk is only mounted while you are logged in. Save this as `~/.config/systemd/user/paistation-vault.service` and run `systemctl --user enable --now paistation-vault`:
+
+```ini
+[Unit]
+Description=PAIStation Vault
+
+[Service]
+Environment=VAULT_DATA=/media/you/disk/Games
+ExecStart=/usr/bin/python3 %h/paistation/vault/vault.py serve
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+```
+
+The vault does not start until the disk is mounted: a `VAULT_DATA` folder that is missing is not created, and the service tries again every 30 s.
+
 ## Reach it from outside, safely
 
 The vault only listens on `127.0.0.1`. Do not expose it on its own: put HTTPS in front of it.
