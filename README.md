@@ -12,6 +12,7 @@ The interface of a handheld emulation console built with a **Raspberry Pi 5**, a
 - **Your phone as a gamepad:** up to 4 phones over Wi-Fi, for multiplayer.
 - **Bluetooth gamepads and headphones:** pair, connect and forget them from Settings › Bluetooth. The sound moves to the headphones when they connect.
 - **Console settings:** Wi-Fi (eduroam too), SSH, brightness, battery and power, with no keyboard or mouse.
+- **Original or remastered:** with remastered PlayStation games installed (per-game DuckStation settings in `~/.local/share/duckstation/remaster/gamesettings`), Settings › Emulators › DuckStation › Game version picks which one you play. The console applies it before each game and keeps any settings you had of your own for those games.
 - **Galician, Spanish or English:** Settings › Language changes the interface, the upload page and the phone gamepad. Spanish is the default.
 
 ## Systems

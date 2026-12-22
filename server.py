@@ -836,7 +836,7 @@ class Library:
             # a loose .bin without its .cue is a game of its own (DuckStation boots it)
             discs = {t for p in files if p.suffix.lower() == '.m3u' for t in cue_tracks(p)}
             tracks = {t for p in files if p.suffix.lower() == '.cue' for t in cue_tracks(p)}
-            loose = {e for e in system.get('companions', []) if e != '.sub'}
+            loose = {e for e in system.get('companions', []) if e not in ('.sub', '.sbi')}
             for path in files:
                 ext = path.suffix.lower()
                 if path in discs or ext not in exts and (ext not in loose or path in tracks):
@@ -1005,6 +1005,8 @@ def emulator_settings(system):
         return None
     items = []
     for item in spec['items']:
+        if item.get('needs') and not Path(expand(item['needs'], system)).exists():
+            continue  # e.g. "Game version" only when there are remastered games
         path = Path(expand(item.get('file', spec['file']), system))
         value = ini_value(path, item.get('section', spec['section']), item['key']) or item['default']
         items.append({'id': item['id'], 'label': item['label'], 'value': value,
@@ -1021,6 +1023,51 @@ def set_emulator_setting(system, setting_id, value):
     if playing and SYSTEM[LIBRARY.find(playing['id'])['system']]['emulator']['id'] == system['emulator']['id']:
         raise RuntimeError(tr('Close the game before changing the settings of %s', system['emulator']['name']))
     ini_set(Path(expand(item.get('file', spec['file']), system)), item.get('section', spec['section']), item['key'], value)
+    apply_remaster(system)  # the emulator opened on its own then shows the chosen version too
+
+
+def apply_remaster(system):
+    """Remastered games keep their per-game settings in a store (remaster/gamesettings, filled by the remaster's
+    install.sh). With "Game version: Remastered" they are copied into the emulator's per-game settings; with "Original"
+    they are taken out again. Settings the player already had for one of those games are kept in remaster/original
+    meanwhile and come back with "Original". The games copied in are listed in remaster/active."""
+    spec = system['emulator'].get('remaster')
+    if not spec:
+        return
+    store, target = Path(expand(spec['store'], system)), Path(expand(spec['target'], system))
+    sources = sorted((store / 'gamesettings').glob('*.ini'))
+    if not sources:
+        return
+    try:
+        switch_remaster(store, target, sources)
+    except OSError as e:
+        log('remaster: could not switch the game version (%s)' % e)
+
+
+def switch_remaster(store, target, sources):
+    on = (ini_value(store / 'remaster.ini', 'Remaster', 'Enabled') or 'true') == 'true'
+    listed = store / 'active'
+    active = set(listed.read_text().split()) if listed.exists() else set()
+    kept = store / 'original'
+    for src in sources:
+        serial, dst = src.stem, target / src.name
+        if on and serial in active:
+            # Newer remaster installed: copy it; changes made in the emulator to this game (newer file) stay
+            if not dst.exists() or src.stat().st_mtime > dst.stat().st_mtime:
+                shutil.copy2(src, dst)
+        elif on:
+            if dst.exists() and dst.read_bytes() != src.read_bytes():
+                kept.mkdir(parents=True, exist_ok=True)
+                dst.replace(kept / src.name)
+            target.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            active.add(serial)
+        elif serial in active:
+            dst.unlink(missing_ok=True)
+            if (kept / src.name).exists():
+                (kept / src.name).replace(dst)
+            active.discard(serial)
+    listed.write_text(''.join(s + '\n' for s in sorted(active)))
 
 
 def emulator_info(system):
@@ -1895,6 +1942,7 @@ class Runner:
                 apply_controls(system)
             except (OSError, KeyError) as e:
                 log('controls: could not apply mapping (%s)' % e)
+            apply_remaster(system)
             cmd = [expand(a, system, game['path']) for a in emu['command']]
             env = dict(os.environ)
             env.setdefault('DISPLAY', ':0')
