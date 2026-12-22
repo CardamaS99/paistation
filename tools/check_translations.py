@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check that every interface text has its Galician and Spanish translation, and that no translation is left
 over. The texts are the English ones in the code: t() and tn() in the pages, data-t elements, tr() in
-server.py, and the labels, options and descriptions in systems.json.
+server.py, and the labels, options and descriptions in systems.json. The vault (vault/) has its own
+dictionaries, checked the same way.
 
 Usage: python3 tools/check_translations.py      (exit status 1 if something is missing)
 """
@@ -59,6 +60,19 @@ def used_texts():
     return found
 
 
+def vault_texts():
+    found = set()
+    code = (ROOT / 'vault' / 'web' / 'vault.js').read_text(encoding='utf-8')
+    for m in re.finditer(r'\bt\(\s*' + STRING, code):
+        found.add(unquote(m.group(1)))
+    # t(n === 1 ? 'one' : 'many'): both
+    for m in re.finditer(r'\bt\([^()\'"]*\?\s*' + STRING + r'\s*:\s*' + STRING, code):
+        found.update(unquote(m.group(i)) for i in (1, 2))
+    server = (ROOT / 'vault' / 'vault.py').read_text(encoding='utf-8')
+    found.update(unquote(m.group(1)) for m in re.finditer(r'\btr\(\s*' + STRING, server))
+    return found
+
+
 def needs_translation(text):
     # Button names, numbers and proper names read the same in every language
     return bool(re.search(r'[A-Za-z]{2}', text)) and text not in {
@@ -66,21 +80,27 @@ def needs_translation(text):
         'Español', 'English', 'Français', 'Deutsch', 'Italiano', 'Nederlands'}
 
 
-def main():
-    used = {text for text in used_texts() if needs_translation(text)}
+def check(name, folder, texts):
+    used = {text for text in texts if needs_translation(text)}
     ok = True
     for lang in LANGUAGES:
-        strings = json.loads((WEB / 'i18n' / ('%s.json' % lang)).read_text(encoding='utf-8'))
+        strings = json.loads((folder / ('%s.json' % lang)).read_text(encoding='utf-8'))
         missing = sorted(used - set(strings))
         unused = sorted(set(strings) - used)
         bad = [k for k, v in strings.items() if set(re.findall(r'\{\w+\}|%[sd]', k)) != set(re.findall(r'\{\w+\}|%[sd]', v))]
         for title, items in (('missing', missing), ('not used any more', unused), ('placeholders differ', bad)):
             if items:
                 ok = False
-                print('%s.json, %s:' % (lang, title))
+                print('%s, %s.json, %s:' % (name, lang, title))
                 for text in items:
                     print('  ' + text)
-    print('%d texts, %s' % (len(used), 'all translated' if ok else 'see above'))
+    print('%s: %d texts, %s' % (name, len(used), 'all translated' if ok else 'see above'))
+    return ok
+
+
+def main():
+    ok = check('console', WEB / 'i18n', used_texts())
+    ok = check('vault', ROOT / 'vault' / 'web' / 'i18n', vault_texts()) and ok
     return 0 if ok else 1
 
 

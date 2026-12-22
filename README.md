@@ -13,6 +13,7 @@ The interface of a handheld emulation console built with a **Raspberry Pi 5**, a
 - **Bluetooth gamepads and headphones:** pair, connect and forget them from Settings › Bluetooth. The sound moves to the headphones when they connect.
 - **Console settings:** Wi-Fi (eduroam too), SSH, brightness, battery and power, with no keyboard or mouse.
 - **Galician, Spanish or English:** Settings › Language changes the interface, the upload page and the phone gamepad. Spanish is the default.
+- **Your own vault for the games and saves:** [PAIStation Vault](vault/README.md) is a private, password-protected website that runs on your own server. It keeps every ROM with its versions (translation or remaster patches, modified copies) and the history of its saves. The console sends it everything with `vault/push.py`.
 
 ## Systems
 
@@ -133,6 +134,7 @@ Details about the gamepad, each emulator's profile and the combinations are in [
 | `install.sh` | Install from source, on any distribution with `apt`. |
 | `packaging/build-deb.sh` | Builds the `.deb` for the Raspberry Pi 5. |
 | `tools/check_translations.py` | Checks that every text has its translations. |
+| `vault/` | PAIStation Vault, the private server for games, versions and saves, and `push.py`, which sends the console's (see [vault/README.md](vault/README.md)). |
 | `deploy.sh` | Development: copies the code to `~/paistation` on the Pi and restarts the interface. |
 
 **Where things are kept:**

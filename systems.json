@@ -22,6 +22,7 @@
         "bios": {"dir": "{home}/Emulators/bios", "config": ["{data}/inis/PCSX2.ini", "Filenames", "BIOS"]},
         "gamedb": "{emu}/usr/bin/resources/GameIndex.yaml",
         "savestates": {"dir": "{data}/sstates", "glob": "{serial} *.p2s", "slot": "\\.(\\d+)\\.p2s$"},
+        "memcards": {"dir": "{data}/memcards", "glob": "*.ps2"},
         "preset": [
           {"file": "{data}/inis/PCSX2.ini", "values": {
             "UI": {"SettingsVersion": "1", "SetupWizardIncomplete": "false", "StartFullscreen": "true", "HideMouseCursor": "true",
@@ -103,6 +104,8 @@
         "quit_signal": "SIGTERM",
         "bios": {"dir": "{home}/Emulators/bios", "auto": true},
         "savestates": {"dir": "{home}/.local/share/duckstation/savestates", "glob": "{serial}_*.sav", "slot": "_(\\d+)\\.sav$"},
+        "saves": {"dir": "{home}/.local/share/duckstation/memcards", "glob": "{dat_name}_*.mcd"},
+        "memcards": {"dir": "{home}/.local/share/duckstation/memcards", "glob": "shared_card_*.mcd"},
         "preset": [{"file": "{home}/.local/share/duckstation/settings.ini", "values": {
           "Main": {"SetupWizardIncomplete": "false", "ConfirmPowerOff": "false", "StartFullscreen": "true", "PauseOnFocusLoss": "false"},
           "AutoUpdater": {"CheckAtStartup": "false"},
@@ -185,6 +188,7 @@
         "env": {"QT_QPA_PLATFORM": "xcb"},
         "quit_signal": "SIGTERM",
         "savestates": {"dir": "{home}/.local/share/dolphin-emu/StateSaves", "glob": "{serial}.s[0-9][0-9]", "slot": "\\.s(\\d+)$"},
+        "saves": {"dir": "{home}/.local/share/dolphin-emu/GC", "glob": "*/Card */*-{serial:.4}-*.gci"},
         "preset": [
           {"file": "{home}/.config/dolphin-emu/Dolphin.ini", "values": {
             "Analytics": {"PermissionAsked": "True", "Enabled": "False"},
@@ -263,6 +267,7 @@
         "env": {"SDL_VIDEODRIVER": "wayland,x11"},
         "quit_signal": "SIGTERM",
         "savestates": {"dir": "{home}/.local/share/mupen64plus/save", "glob": "*-{md5}.st[0-9]", "slot": "\\.st(\\d)$"},
+        "saves": {"dir": "{home}/.local/share/mupen64plus/save", "glob": ["*-{md5}.sra", "*-{md5}.eep", "*-{md5}.fla", "*-{md5}.mpk"]},
         "preset": [{"file": "{home}/.config/mupen64plus/mupen64plus.cfg", "values": {
           "CoreEvents": {"Version": "1.000000", "Kbd Mapping Increment Slot": "287"},
           "Video-General": {"Fullscreen": "True", "ScreenWidth": "1280", "ScreenHeight": "720", "VerticalSync": "True"},
@@ -332,6 +337,7 @@
         "command": ["{emu}/AppRun", "-f", "{rom}"],
         "env": {"QT_QPA_PLATFORM": "xcb"},
         "quit_signal": "SIGINT",
+        "saves": {"dir": "{romdir}", "glob": "{stem}.sav"},
         "settings": {
           "file": "{home}/.config/melonDS/melonDS.toml",
           "section": "Instance0.Window0",
@@ -402,6 +408,7 @@
         "command": ["{emu}/mgba-qt", "-f", "{rom}"],
         "quit_signal": "SIGTERM",
         "savestates": {"dir": "{romdir}", "glob": "{stem}.ss[0-9]", "slot": "\\.ss(\\d)$"},
+        "saves": {"dir": "{romdir}", "glob": "{stem}.sav"},
         "preset": [{"file": "{home}/.config/mgba/config.ini", "values": {
           "ports.qt": {"showOSD": "1", "pauseOnFocusLost": "0", "pauseOnMinimize": "0", "lockAspectRatio": "1"}
         }}],

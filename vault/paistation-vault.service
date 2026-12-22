@@ -1,0 +1,18 @@
+# PAIStation Vault as a system service. Edit User and the paths, then:
+#   sudo cp paistation-vault.service /etc/systemd/system/ && sudo systemctl enable --now paistation-vault
+[Unit]
+Description=PAIStation Vault
+After=network.target
+
+[Service]
+User=games
+ExecStart=/usr/bin/python3 /home/games/paistation/vault/vault.py serve
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/games/.local/share/paistation-vault
+
+[Install]
+WantedBy=multi-user.target
