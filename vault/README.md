@@ -61,7 +61,15 @@ The vault only listens on `127.0.0.1`. Do not expose it on its own: put HTTPS in
       reverse_proxy 127.0.0.1:8790
   }
   ```
-  Caddy tells the vault that the connection is HTTPS, so the session cookie is only sent over HTTPS. After 5 wrong passwords from one address, sign-in waits 30 s, then twice as long after each new failure.
+  Caddy tells the vault that the connection is HTTPS, so the session cookie is only sent over HTTPS.
+- **A private network you already have**, such as your work's VPN. The vault serves HTTPS itself, with a self-signed certificate:
+  ```bash
+  python3 paistation/vault/vault.py cert                     # add other names or addresses as arguments
+  python3 paistation/vault/vault.py serve --host 0.0.0.0 --tls
+  ```
+  `cert` prints the certificate's SHA-256 fingerprint. The first time a browser opens the vault it warns that it does not know the certificate: check that the fingerprint matches, and accept it. Open the port in the firewall only for the addresses that should reach the vault, for example `sudo ufw allow from 10.8.0.0/24 to any port 8790 proto tcp`.
+
+After 5 wrong passwords from one address, sign-in waits 30 s, then twice as long after each new failure.
 
 ## Push the console's games
 
@@ -71,7 +79,9 @@ On the vault's website, open **Settings › Devices › New key**. Then, on the 
 python3 ~/paistation/vault/push.py --server https://vault.example.com --key pv_... --save
 ```
 
-`--save` remembers the server and the key in `~/.config/paistation/vault.json`, so the next time a plain `push.py` is enough. Other options:
+For a vault with a self-signed certificate, copy its `tls/cert.pem` to the console and add `--cert cert.pem`.
+
+`--save` remembers the server, the key and the certificate in `~/.config/paistation/vault.json`, so the next time a plain `push.py` is enough. Other options:
 
 - `--dry-run` shows what would be sent, without sending anything.
 - `--only games` and `--only saves` send just one of the two.

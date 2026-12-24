@@ -6,8 +6,12 @@ One person's server (standard library only): the games with their covers, every 
 of its saves. The console pushes its library here with vault/push.py.
 
 Usage: vault.py [command]
-  serve [--host H] [--port P]   run the server (default 127.0.0.1:8790; put HTTPS in front to reach it
-                                 from the internet, see vault/README.md)
+  serve [--host H] [--port P] [--tls]
+                                 run the server (default 127.0.0.1:8790; put HTTPS in front to reach it
+                                 from the internet, see vault/README.md); --tls serves HTTPS itself with
+                                 the certificate made by "cert", for a private network such as a VPN
+  cert [ADDRESS...]              a self-signed certificate for --tls, valid for this machine's name and
+                                 address, localhost and the ADDRESSes given; prints its fingerprint
   password                       set the password (asked twice); signs out every browser
   token <name>                   a key for a device (a console), printed once
   check                          blobs on disk against the database
@@ -47,7 +51,9 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import sqlite3
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -67,6 +73,7 @@ DATA = Path(os.environ.get('VAULT_DATA') or
 BLOBS = DATA / 'blobs'
 UPLOADS = DATA / 'uploads'
 DB = DATA / 'vault.db'
+TLS = DATA / 'tls'
 SYSTEMS = json.loads((REPO / 'systems.json').read_text(encoding='utf-8'))['systems']
 SYSTEM = {s['id']: s for s in SYSTEMS}
 LANGUAGES = ('gl', 'es', 'en')
@@ -721,6 +728,42 @@ def check():
     return 1 if missing else 0
 
 
+def cert(addresses):
+    """A self-signed certificate (10 years) for this machine, in DATA/tls; prints its SHA-256 fingerprint."""
+    names = ['localhost', socket.gethostname(), '127.0.0.1']
+    try:  # the address of the default route (no packet is sent)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('192.0.2.1', 9))
+            names.append(s.getsockname()[0])
+    except OSError:
+        pass
+    names = list(dict.fromkeys(names + addresses))
+    san = ','.join(('IP:' if re.fullmatch(r'[\d.]+|.*:.*', n) else 'DNS:') + n for n in names)
+    TLS.mkdir(mode=0o700, exist_ok=True)
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes',
+                    '-days', '3650', '-subj', '/CN=PAIStation Vault', '-keyout', str(TLS / 'key.pem'), '-out', str(TLS / 'cert.pem'),
+                    '-addext', 'subjectAltName=' + san, '-addext', 'basicConstraints=critical,CA:FALSE',
+                    '-addext', 'keyUsage=critical,digitalSignature', '-addext', 'extendedKeyUsage=serverAuth'],
+                   check=True, capture_output=True)
+    os.chmod(TLS / 'key.pem', 0o600)
+    print('Certificate for %s in %s' % (', '.join(names), TLS / 'cert.pem'))
+    print('SHA-256 fingerprint: %s' % fingerprint())
+
+
+def fingerprint():
+    der = ssl.PEM_cert_to_DER_cert((TLS / 'cert.pem').read_text())
+    return ':'.join('%02X' % b for b in hashlib.sha256(der).digest())
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    tls = False
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ssl.SSLError, ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
+
 # ── HTTP ──────────────────────────────────────────────────────────────────────
 
 STATIC = {'/': (WEB / 'index.html', 'text/html; charset=utf-8'),
@@ -738,6 +781,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def setup(self):
+        if self.server.tls:
+            self.request.settimeout(30)
+            self.request.do_handshake()
+            self.request.settimeout(None)
+        super().setup()
+
     # Behind a proxy on this machine (Caddy, nginx), the address the proxy says the request came from
     def ip(self):
         forwarded = self.headers.get('X-Forwarded-For')
@@ -746,7 +796,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0]
 
     def https(self):
-        return self.headers.get('X-Forwarded-Proto') == 'https' or os.environ.get('VAULT_SECURE') == '1'
+        return self.server.tls or self.headers.get('X-Forwarded-Proto') == 'https' or os.environ.get('VAULT_SECURE') == '1'
 
     def send(self, payload, code=200, headers=None):
         body = json.dumps(payload, ensure_ascii=False).encode()
@@ -1059,6 +1109,8 @@ def main():
     serve = sub.add_parser('serve')
     serve.add_argument('--host', default=os.environ.get('VAULT_HOST', '127.0.0.1'))
     serve.add_argument('--port', type=int, default=int(os.environ.get('VAULT_PORT', '8790')))
+    serve.add_argument('--tls', action='store_true', default=os.environ.get('VAULT_TLS') == '1', help='serve HTTPS with the certificate of "cert"')
+    sub.add_parser('cert').add_argument('addresses', nargs='*')
     sub.add_parser('password')
     token = sub.add_parser('token')
     token.add_argument('name')
@@ -1076,6 +1128,8 @@ def main():
         return
     if args.command == 'check':
         return check()
+    if args.command == 'cert':
+        return cert(args.addresses)
     host = getattr(args, 'host', '127.0.0.1')
     port = getattr(args, 'port', 8790)
     if not setting('password'):
@@ -1083,8 +1137,21 @@ def main():
         return 1
     Uploads.clean()
     collect()
-    log('PAIStation Vault on http://%s:%d/ (data in %s)' % (host, port, DATA))
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
+    server = Server((host, port), Handler)
+    if getattr(args, 'tls', False):
+        if not (TLS / 'cert.pem').exists():
+            print('No certificate yet: make it with "%s cert" first.' % sys.argv[0], file=sys.stderr)
+            return 1
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(TLS / 'cert.pem', TLS / 'key.pem')
+        # The handshake happens in the request's thread, so a slow client does not hold up the others
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        server.tls = True
+    log('PAIStation Vault on %s://%s:%d/ (data in %s)' % ('https' if server.tls else 'http', host, port, DATA))
+    if server.tls:
+        log('certificate fingerprint (SHA-256) %s' % fingerprint())
+    server.serve_forever()
 
 
 if __name__ == '__main__':

@@ -6,15 +6,18 @@ Sends only what the vault does not have: files go by their SHA-256, and a save t
 since the last push is not added again. Hashes are remembered between runs, so a second push of a
 10 GB library takes seconds.
 
-Usage: push.py [--server URL] [--key KEY] [--save] [--only games|saves] [--dry-run]
+Usage: push.py [--server URL] [--key KEY] [--cert FILE] [--save] [--only games|saves] [--dry-run]
   --server, --key   the vault and a device key (Vault › Settings › Devices); --save keeps them in
                     ~/.config/paistation/vault.json for the next runs
+  --cert            the vault's own certificate (its tls/cert.pem), for a vault that serves HTTPS with
+                    a self-signed one (vault.py serve --tls)
 """
 import argparse
 import glob
 import hashlib
 import json
 import os
+import ssl
 import sys
 import time
 import urllib.error
@@ -32,15 +35,16 @@ PIECE = 32 << 20
 
 
 class Vault:
-    def __init__(self, url, key):
+    def __init__(self, url, key, cert=None):
         self.url, self.key = url.rstrip('/'), key
+        self.context = ssl.create_default_context(cafile=cert) if cert else None
 
     def request(self, method, path, body=None, raw=None):
         data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.url + path, data=data, method=method,
                                      headers={'Authorization': 'Bearer ' + self.key, 'Content-Type': 'application/json'})
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:
+            with urllib.request.urlopen(req, timeout=300, context=self.context) as r:
                 return json.loads(r.read() or b'{}')
         except urllib.error.HTTPError as e:
             try:
@@ -181,6 +185,7 @@ def main():
     parser = argparse.ArgumentParser(description="Push this console's games and saves to a PAIStation Vault.")
     parser.add_argument('--server')
     parser.add_argument('--key')
+    parser.add_argument('--cert', help="the vault's certificate, if it is self-signed")
     parser.add_argument('--save', action='store_true', help='remember the server and key')
     parser.add_argument('--only', choices=('games', 'saves'))
     parser.add_argument('--dry-run', action='store_true', help='say what would be sent, send nothing')
@@ -190,13 +195,14 @@ def main():
     except (OSError, ValueError):
         config = {}
     url, key = args.server or config.get('server'), args.key or config.get('key')
+    cert = str(Path(args.cert).resolve()) if args.cert else config.get('cert')
     if not url or not key:
         sys.exit('Which vault? Pass --server URL --key KEY (add --save to remember them)')
     if args.save:
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps({'server': url, 'key': key}))
+        CONFIG.write_text(json.dumps({'server': url, 'key': key, 'cert': cert}))
         os.chmod(CONFIG, 0o600)
-    vault = Vault(url, key)
+    vault = Vault(url, key, cert)
     hashes = Hashes()
     library = console_library()
     totals = {'added': 0, 'version': 0, 'same': 0, 'saves': 0}
