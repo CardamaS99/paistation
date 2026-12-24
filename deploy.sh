@@ -8,7 +8,7 @@ HOST="${1:-rp20@raspberrypi20.local}"
 SSH="ssh ${SSH_OPTS:-} $HOST"
 cd "$(dirname "$0")"
 
-tar -cf - server.py systems.json paistation web setup README.md CONTROLS.md LICENSE |
+tar -cf - server.py systems.json paistation web setup remaster README.md CONTROLS.md LICENSE |
   $SSH 'mkdir -p ~/paistation && tar -C ~/paistation -xf -'
 # Start on login (desktop autostart), show up in the applications menu, restart
 $SSH '~/paistation/paistation autostart on > /dev/null &&

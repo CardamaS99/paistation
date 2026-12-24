@@ -1005,8 +1005,6 @@ def emulator_settings(system):
         return None
     items = []
     for item in spec['items']:
-        if item.get('needs') and not Path(expand(item['needs'], system)).exists():
-            continue  # e.g. "Game version" only when there are remastered games
         path = Path(expand(item.get('file', spec['file']), system))
         value = ini_value(path, item.get('section', spec['section']), item['key']) or item['default']
         items.append({'id': item['id'], 'label': item['label'], 'value': value,
@@ -1027,47 +1025,72 @@ def set_emulator_setting(system, setting_id, value):
 
 
 def apply_remaster(system):
-    """Remastered games keep their per-game settings in a store (remaster/gamesettings, filled by the remaster's
-    install.sh). With "Game version: Remastered" they are copied into the emulator's per-game settings; with "Original"
-    they are taken out again. Settings the player already had for one of those games are kept in remaster/original
-    meanwhile and come back with "Original". The games copied in are listed in remaster/active."""
+    """The remastered version of a system's games: one profile of enhancements (remaster/<emulator>.ini in the
+    repository) written as the emulator's own settings of every game of that system in the library, while
+    "Game version" is "Remastered"; "Original" takes them out again. The emulator's compatibility database still
+    turns off what breaks a game."""
     spec = system['emulator'].get('remaster')
     if not spec:
         return
-    store, target = Path(expand(spec['store'], system)), Path(expand(spec['target'], system))
-    sources = sorted((store / 'gamesettings').glob('*.ini'))
-    if not sources:
-        return
+    profile = APP / spec['profile']
     try:
-        switch_remaster(store, target, sources)
+        lines = profile.read_text(encoding='utf-8').splitlines()
+    except OSError as e:
+        log('remaster: no profile (%s)' % e)
+        return
+    text = '\n'.join(l for l in lines if not l.lstrip().startswith('#')).strip() + '\n'
+    serials = {g['serial'] for g in LIBRARY.snapshot()
+               if g.get('serial') and SYSTEM[g['system']]['emulator']['id'] == system['emulator']['id']}
+    try:
+        switch_remaster(Path(expand(spec['store'], system)), Path(expand(spec['target'], system)), serials, text)
     except OSError as e:
         log('remaster: could not switch the game version (%s)' % e)
 
 
-def switch_remaster(store, target, sources):
+def switch_remaster(store, target, serials, text):
+    """Settings the player already had for a game are kept in <store>/original meanwhile and come back with
+    "Original". If the player changes a remastered game's settings in the emulator, those changes stay, and are
+    kept in <store>/changed while the game is "Original". <store>/active lists each game written, with the
+    SHA-256 of what was written: a file that still has it is the console's, and follows the profile when it changes."""
     on = (ini_value(store / 'remaster.ini', 'Remaster', 'Enabled') or 'true') == 'true'
     listed = store / 'active'
-    active = set(listed.read_text().split()) if listed.exists() else set()
-    kept = store / 'original'
-    for src in sources:
-        serial, dst = src.stem, target / src.name
+    active = {}
+    if listed.exists():
+        active = dict(l.split(None, 1) for l in listed.read_text().splitlines() if len(l.split()) == 2)
+    want = hashlib.sha256(text.encode()).hexdigest()
+    kept, changed = store / 'original', store / 'changed'
+
+    def sha(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+    for serial in sorted(serials | set(active)):
+        name = serial + '.ini'
+        dst = target / name
         if on and serial in active:
-            # Newer remaster installed: copy it; changes made in the emulator to this game (newer file) stay
-            if not dst.exists() or src.stat().st_mtime > dst.stat().st_mtime:
-                shutil.copy2(src, dst)
-        elif on:
-            if dst.exists() and dst.read_bytes() != src.read_bytes():
+            current = sha(dst)
+            if serial in serials and (current is None or current == active[serial] != want):
+                target.mkdir(parents=True, exist_ok=True)
+                dst.write_text(text, encoding='utf-8')  # a newer profile, or the file was deleted
+                active[serial] = want
+        elif on and serial in serials:
+            if dst.exists():
                 kept.mkdir(parents=True, exist_ok=True)
-                dst.replace(kept / src.name)
+                dst.replace(kept / name)
             target.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-            active.add(serial)
-        elif serial in active:
+            if (changed / name).exists():
+                (changed / name).replace(dst)
+            else:
+                dst.write_text(text, encoding='utf-8')
+            active[serial] = want
+        elif not on and serial in active:
+            if dst.exists() and sha(dst) != active[serial]:
+                changed.mkdir(parents=True, exist_ok=True)
+                dst.replace(changed / name)
             dst.unlink(missing_ok=True)
-            if (kept / src.name).exists():
-                (kept / src.name).replace(dst)
-            active.discard(serial)
-    listed.write_text(''.join(s + '\n' for s in sorted(active)))
+            if (kept / name).exists():
+                (kept / name).replace(dst)
+            del active[serial]
+    store.mkdir(parents=True, exist_ok=True)
+    listed.write_text(''.join('%s %s\n' % kv for kv in sorted(active.items())))
 
 
 def emulator_info(system):

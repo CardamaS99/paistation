@@ -21,7 +21,7 @@ trap 'rm -rf "$STAGE"' EXIT
 chmod 755 "$STAGE"  # mktemp's 700 would end up as the mode of / in the package
 APP="$STAGE/opt/paistation"
 mkdir -p "$APP/emulators" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/doc/paistation" "$STAGE/DEBIAN"
-(cd "$ROOT" && cp -r server.py systems.json paistation web setup README.md CONTROLS.md LICENSE "$APP/")
+(cd "$ROOT" && cp -r server.py systems.json paistation web setup remaster README.md CONTROLS.md LICENSE "$APP/")
 cp -r "$N64" "$APP/emulators/mupen64plus"
 find "$APP" -name __pycache__ -prune -exec rm -rf {} +
 ln -s /opt/paistation/paistation "$STAGE/usr/bin/paistation"
