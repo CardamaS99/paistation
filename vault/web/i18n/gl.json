@@ -152,5 +152,9 @@
  "{n} games · {size} · {free} free on the server": "{n} xogos · {size} · {free} libres no servidor",
  "{n} saves": "{n} partidas",
  "{n} versions": "{n} versións",
- "{system} memory cards": "Tarxetas de memoria de {system}"
+ "{system} memory cards": "Tarxetas de memoria de {system}",
+ "Download all": "Descargar todo",
+ "Download all of {system}": "Descargar todo de {system}",
+ "The newest version of each game, in the folders of the console’s Games folder": "A versión máis recente de cada xogo, nos cartafoles de Games da consola",
+ "No games yet": "Aínda non hai xogos"
 }

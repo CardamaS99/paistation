@@ -28,6 +28,8 @@ the files themselves, stored once each by their SHA-256 (two versions sharing a 
   POST /api/games/<id>/versions {name, kind: original|patch|full, base?, notes?, files}
   POST /api/versions/<id> {name?, notes?} | DELETE
   GET  /api/versions/<id>/download                 the version ready to play (a patch is applied to its base)
+  GET  /api/download[?system=<id>]                 every game's newest version as one zip, laid out like the
+                                                   console's Games folder (Games/PS2/..., Games/DS/...)
   POST /api/games/<id>/saves {kind: save|state, name, sha256, mtime?, device?, note?}
   POST /api/saves {system, kind: memcard, ...}     saves shared by every game of a system (PS2 memory cards)
   POST /api/saves/<id> {note} | DELETE
@@ -717,6 +719,36 @@ def version_download(vid):
     return out, v['title'] + ' - ' + v['name']
 
 
+def library_download(system=None):
+    """Every game's newest version, as (blob path, name in the zip) laid out like the console's Games folder.
+    A game whose files would clash with another's goes in a folder of its own (the console looks in subfolders)."""
+    with db() as con:
+        games = rows(con.execute('''SELECT g.title, g.system, (SELECT v.id FROM versions v WHERE v.game = g.id
+            ORDER BY v.created DESC, v.id DESC LIMIT 1) AS version FROM games g %s ORDER BY g.title COLLATE NOCASE'''
+            % ('WHERE g.system = ?' if system else ''), (system,) if system else ()))
+    items, taken = [], set()
+    for g in games:
+        if not g['version']:
+            continue
+        try:
+            files, _ = version_download(g['version'])
+        except (LookupError, ValueError) as e:
+            log('download all: %s left out (%s)' % (g['title'], e))
+            continue
+        folder = 'Games/' + (SYSTEM[g['system']]['folder'] if g['system'] in SYSTEM else g['system'])
+        names = [folder + '/' + name for _, name in files]
+        if any(n.lower() in taken for n in names):
+            sub = folder + '/' + re.sub(r'[\\/:*?"<>|]', '_', g['title']).strip('. ')[:100]
+            n = 1
+            while any(('%s/%s' % (sub if n == 1 else '%s (%d)' % (sub, n), name)).lower() in taken for _, name in files):
+                n += 1
+            sub = sub if n == 1 else '%s (%d)' % (sub, n)
+            names = [sub + '/' + name for _, name in files]
+        taken.update(n.lower() for n in names)
+        items += [(path, name) for (path, _), name in zip(files, names)]
+    return items
+
+
 def check():
     with db() as con:
         known = {r[0]: r[1] for r in con.execute('SELECT sha256, size FROM blobs')}
@@ -934,6 +966,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/tokens':
                 with db() as con:
                     return self.send({'tokens': rows(con.execute('SELECT id, name, created, used FROM tokens ORDER BY created'))})
+            if path == '/api/download':
+                system = (urllib.parse.parse_qs(url.query).get('system') or [None])[0]
+                items = library_download(system)
+                if not items:
+                    return self.send({'error': tr('No games yet')}, 404)
+                return self.send_zip(items, 'Games' + (' - ' + SYSTEM[system]['short'] if system in SYSTEM else ''))
             m = re.match(r'/api/versions/(\d+)/download$', path)
             if m:
                 items, name = version_download(int(m.group(1)))

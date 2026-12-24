@@ -10,6 +10,7 @@ A private home for your games: every ROM and disc with its cover, the versions o
 - **No duplicates.** Files are stored once each by their SHA-256. Two versions that share a `.bin` keep only one copy of it.
 - **Large uploads.** Files go up in 8 MB pieces, so a 4 GB disc survives a dropped connection.
 - **From the console.** `push.py` sends the console's library, covers and saves, and adds only what changed. The second time, it takes seconds.
+- **Download all.** One zip with the newest version of every game (or of one system), laid out like the console's `Games` folder: `Games/PS2/…`, `Games/DS/…`. Unzip it in your home folder on the console.
 
 ## Run it
 

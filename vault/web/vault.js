@@ -178,7 +178,8 @@ function viewLibrary() {
   const cards = Object.entries(lib.memcards || {}).filter(([id]) => S.system === 'all' || id === S.system);
   main.innerHTML = `<div class="head"><div><h1>${t('Library')}</h1>
       <p>${t('{n} games · {size} · {free} free on the server', { n: lib.games.length, size: bytes(total), free: bytes(lib.storage.free) })}</p></div>
-      <input type="search" id="q" placeholder="${t('Search')}" value="${esc(S.query)}"></div>
+      <div class="tools"><input type="search" id="q" placeholder="${t('Search')}" value="${esc(S.query)}">
+      ${lib.games.length ? `<a class="btn small" href="/api/download${S.system === 'all' ? '' : `?system=${S.system}`}" title="${t('The newest version of each game, in the folders of the console’s Games folder')}">${S.system === 'all' ? t('Download all') : t('Download all of {system}', { system: esc(system(S.system).short) })}</a>` : ''}</div></div>
     <div class="chips">${chips.map(([id, name, n, color]) => `<button class="chip${S.system === id ? ' on' : ''}" data-sys="${id}" data-color="${color}">${esc(name)} <small>${n}</small></button>`).join('')}</div>
     ${cards.length ? `<div class="rows">${cards.map(([id, n]) => `<a class="row" href="#/memcards/${id}"><span>${t('{system} memory cards', { system: esc(system(id).name) })}</span><span class="val">${n}</span></a>`).join('')}</div>` : ''}
     <div class="grid">${games.map((g) => `<a class="card" href="#/game/${g.id}">${cover(g)}
