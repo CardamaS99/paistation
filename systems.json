@@ -106,7 +106,8 @@
         "savestates": {"dir": "{home}/.local/share/duckstation/savestates", "glob": "{serial}_*.sav", "slot": "_(\\d+)\\.sav$"},
         "saves": {"dir": "{home}/.local/share/duckstation/memcards", "glob": "{dat_name}_*.mcd"},
         "memcards": {"dir": "{home}/.local/share/duckstation/memcards", "glob": "shared_card_*.mcd"},
-        "remaster": {"profile": "remaster/duckstation.ini", "store": "{home}/.local/share/duckstation/remaster", "target": "{home}/.local/share/duckstation/gamesettings"},
+        "arch": {"x86_64": {"remaster": {"profile": "remaster/duckstation.ini", "store": "{home}/.local/share/duckstation/remaster",
+                                         "target": "{home}/.local/share/duckstation/gamesettings"}}},
         "preset": [{"file": "{home}/.local/share/duckstation/settings.ini", "values": {
           "Main": {"SetupWizardIncomplete": "false", "ConfirmPowerOff": "false", "StartFullscreen": "true", "PauseOnFocusLoss": "false"},
           "AutoUpdater": {"CheckAtStartup": "false"},

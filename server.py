@@ -1005,6 +1005,8 @@ def emulator_settings(system):
         return None
     items = []
     for item in spec['items']:
+        if item['id'] == 'remaster' and not system['emulator'].get('remaster'):
+            continue  # the remastered version is made for a PC, not for the Pi
         path = Path(expand(item.get('file', spec['file']), system))
         value = ini_value(path, item.get('section', spec['section']), item['key']) or item['default']
         items.append({'id': item['id'], 'label': item['label'], 'value': value,
