@@ -12,7 +12,11 @@ The interface of a handheld emulation console built with a **Raspberry Pi 5**, a
 - **Your phone as a gamepad:** up to 4 phones over Wi-Fi, for multiplayer.
 - **Bluetooth gamepads and headphones:** pair, connect and forget them from Settings › Bluetooth. The sound moves to the headphones when they connect.
 - **Console settings:** Wi-Fi (eduroam too), SSH, brightness, battery and power, with no keyboard or mouse.
-- **Remastered PlayStation games, on a PC:** Settings › Emulators › DuckStation › Game version is "Remastered" by default: the monitor's own resolution, 4× MSAA, smooth textures (xBR) with clean pixel-art sprites (MMPX), polygons that no longer wobble, true colour and 16:9 widescreen, plus shorter loading and fewer slowdowns. It needs a desktop PC's graphics card, so the Pi plays the games as they were. "Original" plays them as they were. The settings are in [`remaster/duckstation.ini`](remaster/duckstation.ini); the console writes them for every PlayStation game before it starts, and keeps any settings you had of your own for a game.
+- **Remastered PlayStation, PlayStation 2 and GameCube games, on a PC:** Settings › Emulators › (the emulator) › Game version is "Remastered" by default, and "Original" plays the games as they were. The game files are never modified: these are settings of the emulator, which the console writes for every game before it starts, keeping any you had of your own for a game.
+  - **PlayStation** ([`remaster/duckstation.ini`](remaster/duckstation.ini)): the monitor's own resolution, 4× MSAA, smooth textures (xBR) with clean pixel-art sprites (MMPX), polygons that no longer wobble, true colour and 16:9 widescreen, plus shorter loading and fewer slowdowns.
+  - **PlayStation 2** ([`remaster/pcsx2.ini`](remaster/pcsx2.ini)): 4× resolution, sharper textures, more accurate lighting, and 16:9 widescreen in the games PCSX2 has a patch for.
+  - **GameCube** ([`remaster/dolphin.ini`](remaster/dolphin.ini)): 4× resolution.
+  - The console finds the PC's dedicated graphics card and opens the games on it. With only the processor's own graphics, PlayStation 2 and GameCube games use 2×. The Pi plays every game as it was.
 - **Galician, Spanish or English:** Settings › Language changes the interface, the upload page and the phone gamepad. Spanish is the default.
 - **Your own vault for the games and saves:** [PAIStation Vault](vault/README.md) is a private, password-protected website that runs on your own server. It keeps every ROM with its versions (translation or remaster patches, modified copies) and the history of its saves. The console sends it everything with `vault/push.py`.
 
@@ -127,15 +131,17 @@ Details about the gamepad, each emulator's profile and the combinations are in [
 |---|---|
 | `server.py` | Server on `127.0.0.1:8777`, Python standard library only. Finds and recognises the games, opens and closes the emulators, writes their configuration and turns ★ combinations into each emulator's shortcuts. It also handles the battery, Wi-Fi, Bluetooth, SSH and the upload (port 8080) and remote gamepad (8081) servers. |
 | `systems.json` | Systems and emulators: folder, formats, how each emulator is launched, the settings the console fixes before every game (`preset`) and the ones that can be changed from the interface. Adding a system only means editing this file. Several systems can share an emulator (`"use"`), and `"arch"` switches emulator by processor (ARMSX2 on ARM, PCSX2 on PC). |
-| `remaster/` | The remastered version of the games: `duckstation.ini` holds the per-game DuckStation settings of the PlayStation games for a PC (resolution, anti-aliasing, filters, loading). |
+| `remaster/` | The remastered version of the games on a PC: the per-game settings of DuckStation, PCSX2 and Dolphin (resolution, filters, widescreen, loading). `"remaster"` in `systems.json` says where each goes. |
 | `web/` | The interface (HTML, CSS and dependency-free JavaScript), the upload page (`upload.html`) and the phone gamepad (`gamepad.html`). `i18n.js` and `i18n/` hold the languages. |
 | `paistation` | The command: opens the console (server + full-screen Chromium) and does the setup (`install`, `emulators`, `setup-permissions`, `autostart`). |
 | `setup/emulators.sh` | Installs each processor's emulators in `~/Emulators/<emulator>`, each with a `VERSION` file. |
 | `setup/permissions.sh` | System permissions: Wi-Fi (polkit), turning SSH on and off (sudoers) and `/dev/uinput` for the virtual gamepads. |
+| `setup/gpu.py` | Lists the graphics cards Vulkan offers; the server uses it to find the dedicated one. |
 | `setup/virtual_gamepad.py` | Test gamepad that sends the same as the console's own gamepad will. |
 | `install.sh` | Install from source, on any distribution with `apt`. |
 | `packaging/build-deb.sh` | Builds the `.deb` for the Raspberry Pi 5. |
 | `tools/check_translations.py` | Checks that every text has its translations. |
+| `tests/` | Tests of the remastered version: `python3 -m unittest discover tests`. |
 | `vault/` | PAIStation Vault, the private server for games, versions and saves, and `push.py`, which sends the console's (see [vault/README.md](vault/README.md)). |
 | `deploy.sh` | Development: copies the code to `~/paistation` on the Pi and restarts the interface. |
 

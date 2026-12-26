@@ -433,49 +433,81 @@ COMPAT = {1: 'Does not boot', 2: 'Intro only', 3: 'Menus', 4: 'In-game', 5: 'Pla
 CD_SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
 
 
+def disc_files(f):
+    """An open PlayStation disc image: a function that reads its sectors, and the files in its root folder as
+    {name: (sector, size)}. Reads 2048-byte ISO sectors and raw 2352-byte CD sectors (.bin)."""
+    raw = f.read(12) == CD_SYNC
+
+    def sectors(lba, count=1):
+        if not raw:
+            f.seek(lba * 2048)
+            return f.read(2048 * count)
+        out = b''
+        for n in range(count):
+            f.seek((lba + n) * 2352)
+            sector = f.read(2352)
+            start = 24 if sector[15:16] == b'\x02' else 16  # mode 2 form 1 has an 8-byte subheader
+            out += sector[start:start + 2048]
+        return out
+    files = {}
+    pvd = sectors(16)
+    if pvd[1:6] != b'CD001':
+        return sectors, files
+    root = pvd[156:190]
+    lba, size = struct.unpack('<I', root[2:6])[0], struct.unpack('<I', root[10:14])[0]
+    data = sectors(lba, min(16, (size + 2047) // 2048))
+    i = 0
+    while i < len(data):
+        length = data[i]
+        if length == 0:
+            i = (i // 2048 + 1) * 2048
+            continue
+        rec = data[i:i + length]
+        name = rec[33:33 + rec[32]].decode('ascii', 'replace').split(';')[0].upper()
+        files.setdefault(name, (struct.unpack('<I', rec[2:6])[0], struct.unpack('<I', rec[10:14])[0]))
+        i += length
+    return sectors, files
+
+
+def disc_boot(sectors, files):
+    """SYSTEM.CNF of a PlayStation disc: the file it boots and, on the PS2, its video mode."""
+    if 'SYSTEM.CNF' not in files:
+        return None, None
+    lba, size = files['SYSTEM.CNF']
+    cnf = sectors(lba)[:size].decode('ascii', 'replace')
+    boot = re.search(r'BOOT2?\s*=\s*cdrom0?:\\?([^;\s]+)', cnf)
+    vmode = re.search(r'VMODE\s*=\s*(\w+)', cnf)
+    return boot.group(1) if boot else None, vmode.group(1) if vmode else None
+
+
 def disc_serial(path):
     """Boot file named in SYSTEM.CNF of a PlayStation disc image, as a serial (SLES_518.97 -> SLES-51897),
-    plus the PS2 video mode. Reads 2048-byte ISO sectors and raw 2352-byte CD sectors (.bin)."""
+    plus the PS2 video mode."""
     try:
         with open(path, 'rb') as f:
-            raw = f.read(12) == CD_SYNC
-
-            def sectors(lba, count=1):
-                if not raw:
-                    f.seek(lba * 2048)
-                    return f.read(2048 * count)
-                out = b''
-                for n in range(count):
-                    f.seek((lba + n) * 2352)
-                    sector = f.read(2352)
-                    start = 24 if sector[15:16] == b'\x02' else 16  # mode 2 form 1 has an 8-byte subheader
-                    out += sector[start:start + 2048]
-                return out
-            pvd = sectors(16)
-            if pvd[1:6] != b'CD001':
-                return None, None
-            root = pvd[156:190]
-            lba, size = struct.unpack('<I', root[2:6])[0], struct.unpack('<I', root[10:14])[0]
-            data = sectors(lba, min(16, (size + 2047) // 2048))
-            i = 0
-            while i < len(data):
-                length = data[i]
-                if length == 0:
-                    i = (i // 2048 + 1) * 2048
-                    continue
-                rec = data[i:i + length]
-                name = rec[33:33 + rec[32]].decode('ascii', 'replace')
-                if name.upper().startswith('SYSTEM.CNF'):
-                    flba, fsize = struct.unpack('<I', rec[2:6])[0], struct.unpack('<I', rec[10:14])[0]
-                    cnf = sectors(flba)[:fsize].decode('ascii', 'replace')
-                    boot = re.search(r'BOOT2?\s*=\s*cdrom0?:\\?([A-Z]{4})_(\d{3})\.(\d{2})', cnf)
-                    vmode = re.search(r'VMODE\s*=\s*(\w+)', cnf)
-                    serial = '%s-%s%s' % boot.groups() if boot else None
-                    return serial, (vmode.group(1) if vmode else None)
-                i += length
+            boot, vmode = disc_boot(*disc_files(f))
     except OSError:
-        pass
-    return None, None
+        return None, None
+    m = re.match(r'([A-Z]{4})_(\d{3})\.(\d{2})', boot or '')
+    return '%s-%s%s' % m.groups() if m else None, vmode
+
+
+def disc_crc(path):
+    """The number PCSX2 knows a PS2 game by, next to its serial: its executable's 32-bit words XORed."""
+    try:
+        with open(path, 'rb') as f:
+            sectors, files = disc_files(f)
+            boot, _ = disc_boot(sectors, files)
+            if (boot or '').upper() not in files:
+                return None
+            lba, size = files[boot.upper()]
+            data = sectors(lba, (size + 2047) // 2048)[:size]
+    except OSError:
+        return None
+    crc = 0
+    for (word,) in struct.iter_unpack('<I', data[:len(data) // 4 * 4]):
+        crc ^= word
+    return '%08X' % crc
 
 
 def cue_tracks(path):
@@ -648,6 +680,10 @@ class GameDB:
                         m = re.match(r'  (name|region|compat):\s*"?(.*?)"?\s*(#.*)?$', line)
                         if m:
                             current[m.group(1)] = m.group(2)
+                    elif current is not None:
+                        m = re.match(r'    recommendedBlendingLevel:\s*(\d)', line)
+                        if m:
+                            current['blending'] = int(m.group(1))
         except OSError:
             pass
         log('gamedb: %d PS2 entries' % len(entries))
@@ -965,6 +1001,12 @@ def ini_edit(path, section, edit):
         lines = path.read_text(encoding='utf-8').splitlines()
     except FileNotFoundError:
         lines = []
+    ini_edit_lines(lines, section, edit)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def ini_edit_lines(lines, section, edit):
     start = next((i for i, l in enumerate(lines) if l.strip() == '[%s]' % section), None)
     if start is None:
         lines += ['', '[%s]' % section]
@@ -975,13 +1017,11 @@ def ini_edit(path, section, edit):
     while body and not body[-1].strip():
         body.pop()
         trailing += 1
-    body = edit(body)
-    lines[start + 1:end] = body + [''] * trailing
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    lines[start + 1:end] = edit(body) + [''] * trailing
 
 
-def ini_set_many(path, section, values):
+def ini_setter(values):
+    """An edit for ini_edit that sets every `key = value`."""
     def edit(body):
         body = list(body)
         for key, value in values.items():
@@ -991,7 +1031,11 @@ def ini_set_many(path, section, values):
             else:
                 body[hit] = '%s = %s' % (key, value)
         return body
-    ini_edit(path, section, edit)
+    return edit
+
+
+def ini_set_many(path, section, values):
+    ini_edit(path, section, ini_setter(values))
 
 
 def ini_set(path, section, key, value):
@@ -1026,6 +1070,24 @@ def set_emulator_setting(system, setting_id, value):
     apply_remaster(system)  # the emulator opened on its own then shows the chosen version too
 
 
+def dedicated_gpu():
+    """The PC's own graphics card (NVIDIA, AMD…) as Vulkan sees it, or None with only the processor's graphics.
+    Asked once: a card does not come and go. The Pi has none."""
+    if ARCH != 'x86_64':
+        return None
+    with dedicated_gpu.lock:
+        if dedicated_gpu.cards is None:
+            try:
+                dedicated_gpu.cards = json.loads(run([sys.executable, str(APP / 'setup' / 'gpu.py')], timeout=10) or '[]')
+            except ValueError:
+                dedicated_gpu.cards = []
+            log('graphics: %s' % (', '.join(c['name'] for c in dedicated_gpu.cards) or 'no Vulkan'))
+        return next((c for c in dedicated_gpu.cards if c['dedicated']), None)
+
+
+dedicated_gpu.cards, dedicated_gpu.lock = None, threading.Lock()
+
+
 def apply_remaster(system):
     """The remastered version of a system's games: one profile of enhancements (remaster/<emulator>.ini in the
     repository) written as the emulator's own settings of every game of that system in the library, while
@@ -1034,46 +1096,112 @@ def apply_remaster(system):
     spec = system['emulator'].get('remaster')
     if not spec:
         return
-    profile = APP / spec['profile']
     try:
-        lines = profile.read_text(encoding='utf-8').splitlines()
+        lines = (APP / spec['profile']).read_text(encoding='utf-8').splitlines()
     except OSError as e:
         log('remaster: no profile (%s)' % e)
         return
     text = '\n'.join(l for l in lines if not l.lstrip().startswith('#')).strip() + '\n'
-    serials = {g['serial'] for g in LIBRARY.snapshot()
-               if g.get('serial') and SYSTEM[g['system']]['emulator']['id'] == system['emulator']['id']}
+    if 'scale' in spec:
+        text = text.replace('{scale}', spec['scale']['dedicated' if dedicated_gpu() else 'integrated'])
+    games = [g for g in LIBRARY.snapshot()
+             if g.get('serial') and SYSTEM[g['system']]['emulator']['id'] == system['emulator']['id']]
+    store, target = Path(expand(spec['store'], system)), Path(expand(spec['target'], system))
+    on = (ini_value(store / 'remaster.ini', 'Remaster', 'Enabled') or 'true') == 'true'
     try:
-        switch_remaster(Path(expand(spec['store'], system)), Path(expand(spec['target'], system)), serials, text)
+        if spec.get('widescreen'):
+            files, patches = ps2_remaster(system, spec['widescreen'], games, text, store / 'patches')
+            switch_remaster(store / 'patches', Path(expand(spec['widescreen']['patches'], system)), patches, on, '.pnach')
+        else:
+            files = {g['serial']: text for g in games}
+        switch_remaster(store, target, files, on)
     except OSError as e:
         log('remaster: could not switch the game version (%s)' % e)
 
 
-def switch_remaster(store, target, serials, text):
-    """Settings the player already had for a game are kept in <store>/original meanwhile and come back with
-    "Original". If the player changes a remastered game's settings in the emulator, those changes stay, and are
-    kept in <store>/changed while the game is "Original". <store>/active lists each game written, with the
+def ps2_remaster(system, spec, games, text, store):
+    """What the PS2 profile takes for each game: {name: settings} and {name: patch}, by the name PCSX2 gives a
+    game's files (serial_CRC). A game goes 16:9 only with a patch that widens what it draws: PCSX2 brings
+    thousands (patches.zip), but each for one release of a game. spec["same_code"] lists the releases that share
+    their code with another that has the patch, which is then copied for them."""
+    label, folder = spec['patch'], Path(expand(spec['patches'], system))
+    try:
+        bundled = zipfile.ZipFile(expand(spec['bundled'], system))
+    except (OSError, zipfile.BadZipFile):
+        bundled = None
+
+    def section(text):
+        """The widescreen section of a .pnach, with the game's title line."""
+        m = re.search(r'^\[%s\]\s*$.*?(?=^\[|\Z)' % re.escape(label), text, re.M | re.S)
+        title = re.search(r'^gametitle=.*$', text, re.M)
+        return '%s\n\n%s\n' % (title.group(0).strip() if title else '', m.group(0).strip()) if m else None
+
+    def from_bundle(name):
+        try:
+            return section(bundled.read(name + '.pnach').decode('utf-8', 'replace').replace('\r\n', '\n')) if bundled else None
+        except KeyError:
+            return None
+    ours = remaster_active(store)
+    files, patches = {}, {}
+    for game in games:
+        crc = disc_crc(game['path'])
+        if not crc:
+            continue
+        name = '%s_%s' % (game['serial'], crc)
+        wide = from_bundle(name)
+        if not wide:
+            own = folder / (name + '.pnach')
+            if own.exists() and name not in ours:  # the player's own patches are left alone
+                wide = section(own.read_text(encoding='utf-8', errors='replace'))
+            elif name in spec['same_code']:
+                wide = from_bundle(spec['same_code'][name])
+                if wide:
+                    patches[name] = wide
+        lines = text.splitlines()
+        if wide:
+            for part, values in spec['values'].items():
+                ini_edit_lines(lines, part, ini_setter(values))
+        blending = (GameDB.get(game['serial']) or {}).get('blending', 0)
+        if blending > 2 and dedicated_gpu():
+            ini_edit_lines(lines, 'EmuCore/GS', ini_setter({'accurate_blending_unit': blending}))
+        files[name] = '\n'.join(lines) + '\n'
+    if bundled:
+        bundled.close()
+    return files, patches
+
+
+def remaster_active(store):
+    """The files switch_remaster wrote, with the SHA-256 of each."""
+    try:
+        return dict(l.split(None, 1) for l in (store / 'active').read_text().splitlines() if len(l.split()) == 2)
+    except OSError:
+        return {}
+
+
+def switch_remaster(store, target, files, on, ext='.ini'):
+    """Write each game's file ({name: text}, name without its extension) in the emulator's folder, or take them
+    out if not `on`. Settings the player already had for a game are kept in <store>/original meanwhile and come
+    back with "Original". If the player changes a remastered game's settings in the emulator, those changes stay,
+    and are kept in <store>/changed while the game is "Original". <store>/active lists each game written, with the
     SHA-256 of what was written: a file that still has it is the console's, and follows the profile when it changes."""
-    on = (ini_value(store / 'remaster.ini', 'Remaster', 'Enabled') or 'true') == 'true'
-    listed = store / 'active'
-    active = {}
-    if listed.exists():
-        active = dict(l.split(None, 1) for l in listed.read_text().splitlines() if len(l.split()) == 2)
-    want = hashlib.sha256(text.encode()).hexdigest()
+    active = remaster_active(store)
+    if not files and not active:
+        return
     kept, changed = store / 'original', store / 'changed'
 
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
-    for serial in sorted(serials | set(active)):
-        name = serial + '.ini'
+    for key in sorted(set(files) | set(active)):
+        name, text = key + ext, files.get(key)
+        want = hashlib.sha256(text.encode()).hexdigest() if text is not None else None
         dst = target / name
-        if on and serial in active:
+        if on and key in active:
             current = sha(dst)
-            if serial in serials and (current is None or current == active[serial] != want):
+            if text is not None and (current is None or current == active[key] != want):
                 target.mkdir(parents=True, exist_ok=True)
                 dst.write_text(text, encoding='utf-8')  # a newer profile, or the file was deleted
-                active[serial] = want
-        elif on and serial in serials:
+                active[key] = want
+        elif on and text is not None:
             if dst.exists():
                 kept.mkdir(parents=True, exist_ok=True)
                 dst.replace(kept / name)
@@ -1082,17 +1210,17 @@ def switch_remaster(store, target, serials, text):
                 (changed / name).replace(dst)
             else:
                 dst.write_text(text, encoding='utf-8')
-            active[serial] = want
-        elif not on and serial in active:
-            if dst.exists() and sha(dst) != active[serial]:
+            active[key] = want
+        elif not on and key in active:
+            if dst.exists() and sha(dst) != active[key]:
                 changed.mkdir(parents=True, exist_ok=True)
                 dst.replace(changed / name)
             dst.unlink(missing_ok=True)
             if (kept / name).exists():
                 (kept / name).replace(dst)
-            del active[serial]
+            del active[key]
     store.mkdir(parents=True, exist_ok=True)
-    listed.write_text(''.join('%s %s\n' % kv for kv in sorted(active.items())))
+    (store / 'active').write_text(''.join('%s %s\n' % kv for kv in sorted(active.items())))
 
 
 def emulator_info(system):
@@ -1973,6 +2101,9 @@ class Runner:
             env.setdefault('DISPLAY', ':0')
             env.setdefault('XAUTHORITY', str(HOME / '.Xauthority'))
             env.update({k: expand(v, system) for k, v in emu.get('env', {}).items()})
+            gpu = dedicated_gpu()
+            if gpu:  # Vulkan lists a laptop's integrated graphics first, and the emulators take the first
+                env.setdefault('MESA_VK_DEVICE_SELECT', gpu['id'])
             out = open(LOGS / ('%s.log' % emu['id']), 'w')
             log('launch:', ' '.join(cmd))
             self.proc = subprocess.Popen(cmd, env=env, stdout=out, stderr=subprocess.STDOUT,

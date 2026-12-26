@@ -16,7 +16,16 @@
         "about": "A PCSX2 fork for ARM64. Draws with OpenGL on the Pi 5's GPU.",
         "data": "{home}/Emulators/data/ARMSX2",
         "arch": {"x86_64": {"id": "pcsx2", "name": "PCSX2", "dir": "pcsx2", "data": "{home}/Emulators/data/PCSX2",
-                            "about": "The original PS2 emulator (ARMSX2 is its ARM version). Same settings and same BIOS files."}},
+                            "about": "The original PS2 emulator (ARMSX2 is its ARM version). Same settings and same BIOS files.",
+                            "remaster": {
+                              "profile": "remaster/pcsx2.ini", "store": "{data}/remaster", "target": "{data}/gamesettings",
+                              "scale": {"dedicated": "4", "integrated": "2"},
+                              "widescreen": {
+                                "patch": "Widescreen 16:9", "bundled": "{emu}/usr/bin/resources/patches.zip", "patches": "{data}/patches",
+                                "values": {"EmuCore/GS": {"AspectRatio": "16:9", "FMVAspectRatioSwitch": "Auto 4:3/3:2"},
+                                           "Patches": {"Enable": "Widescreen 16:9"}},
+                                "same_code": {"SLUS-20826_C71A6146": "SLES-52055_C71A6146", "SLES-51195_E1D7B43C": "SLES-51195_C5473413"}
+                              }}}},
         "command": ["{emu}/AppRun", "-datapath", "{home}/Emulators/data", "-nogui", "-fullscreen", "--", "{rom}"],
         "quit_signal": "SIGTERM",
         "bios": {"dir": "{home}/Emulators/bios", "config": ["{data}/inis/PCSX2.ini", "Filenames", "BIOS"]},
@@ -41,6 +50,9 @@
           "file": "{data}/inis/PCSX2.ini",
           "section": "EmuCore/GS",
           "items": [
+            {"id": "remaster", "label": "Game version", "file": "{data}/remaster/remaster.ini",
+             "section": "Remaster", "key": "Enabled", "default": "true",
+             "options": [["true", "Remastered"], ["false", "Original"]]},
             {"id": "upscale", "label": "Internal resolution", "key": "upscale_multiplier", "default": "1",
              "options": [["1", "Native"], ["2", "2×"], ["3", "3×"]]},
             {"id": "aspect", "label": "Aspect ratio", "key": "AspectRatio", "default": "Auto 4:3/3:2",
@@ -189,6 +201,9 @@
         "name": "Dolphin",
         "dir": "dolphin",
         "about": "Uses Vulkan: OpenGL crashes when saving or loading a state on the Pi 5's GPU.",
+        "arch": {"x86_64": {"remaster": {"profile": "remaster/dolphin.ini", "store": "{home}/.local/share/dolphin-emu/remaster",
+                                         "target": "{home}/.local/share/dolphin-emu/GameSettings",
+                                         "scale": {"dedicated": "4", "integrated": "2"}}}},
         "command": ["{emu}/dolphin-emu", "-b", "-e", "{rom}"],
         "env": {"QT_QPA_PLATFORM": "xcb"},
         "quit_signal": "SIGTERM",
@@ -207,6 +222,9 @@
           "file": "{home}/.config/dolphin-emu/GFX.ini",
           "section": "Settings",
           "items": [
+            {"id": "remaster", "label": "Game version", "file": "{home}/.local/share/dolphin-emu/remaster/remaster.ini",
+             "section": "Remaster", "key": "Enabled", "default": "true",
+             "options": [["true", "Remastered"], ["false", "Original"]]},
             {"id": "language", "label": "Game language", "file": "{home}/.config/dolphin-emu/Dolphin.ini", "section": "Core", "key": "SelectedLanguage", "default": "0",
              "options": [["3", "Español"], ["0", "English"], ["2", "Français"], ["1", "Deutsch"], ["4", "Italiano"], ["5", "Nederlands"]]},
             {"id": "upscale", "label": "Internal resolution", "key": "InternalResolution", "default": "1",
